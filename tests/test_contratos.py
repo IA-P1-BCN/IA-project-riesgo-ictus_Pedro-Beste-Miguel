@@ -1,0 +1,106 @@
+"""Contract tests: every shared interface imports and has the agreed signature.
+
+These tests do not check behaviour; that belongs to each implementation task.
+"""
+
+from __future__ import annotations
+
+import inspect
+
+import numpy as np
+import pytest
+
+from src import config, datos, evaluacion, modelos, paquete, preprocesado
+from tests.datos_sinteticos import generar_df_sintetico
+
+
+def _params(funcion) -> list[str]:
+    return list(inspect.signature(funcion).parameters)
+
+
+def test_columnas_coinciden_con_el_dataset():
+    df = generar_df_sintetico()
+    esperadas = set(preprocesado.COLUMNAS_NUMERICAS) | set(preprocesado.COLUMNAS_CATEGORICAS)
+    assert esperadas | {preprocesado.TARGET} == set(df.columns)
+
+
+def test_datos_sinteticos_tienen_forma_y_positivos():
+    df = generar_df_sintetico(n=200, semilla=42)
+    assert len(df) == 200
+    assert df["stroke"].isin([0, 1]).all()
+    assert df["stroke"].sum() >= 1
+    assert df["bmi"].isna().any()
+
+
+def test_datos_sinteticos_son_reproducibles():
+    assert generar_df_sintetico(semilla=1).equals(generar_df_sintetico(semilla=1))
+
+
+def test_firmas_preprocesado():
+    assert _params(preprocesado.preprocesar) == ["df", "preprocesador"]
+    assert _params(preprocesado.Preprocesador.ajustar) == ["self", "df"]
+    assert _params(preprocesado.Preprocesador.transformar) == ["self", "df"]
+
+
+def test_firma_dividir():
+    assert _params(datos.dividir) == ["df", "semilla", "prop_val", "prop_test"]
+
+
+def test_protocolo_modelo_exige_fit_y_predict_proba():
+    class Falso:
+        def fit(self, X, y):
+            return self
+
+        def predict_proba(self, X):
+            return np.zeros(len(X))
+
+    class SinPredict:
+        def fit(self, X, y):
+            return self
+
+    assert isinstance(Falso(), modelos.ModeloRiesgo)
+    assert not isinstance(SinPredict(), modelos.ModeloRiesgo)
+
+
+def test_firmas_evaluacion():
+    assert _params(evaluacion.evaluar) == ["y_true", "y_prob", "umbral"]
+    assert _params(evaluacion.elegir_umbral) == ["y_true", "y_prob", "precision_minima"]
+
+
+def test_firmas_paquete():
+    assert _params(paquete.guardar_paquete) == ["directorio", "modelo", "preprocesador", "config"]
+    assert _params(paquete.cargar_paquete) == ["directorio"]
+
+
+def test_config_falla_sin_variables(monkeypatch, tmp_path):
+    for nombre in ["DATA_PATH", "MODEL_DIR", "DATABASE_PATH", "MLFLOW_TRACKING_URI",
+                   "MLFLOW_EXPERIMENT_NAME", "RANDOM_SEED"]:
+        monkeypatch.delenv(nombre, raising=False)
+    with pytest.raises(KeyError):
+        config.cargar_config(env_file=tmp_path / "no_existe.env")
+
+
+def test_config_lee_variables(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATA_PATH", "data/stroke_dataset.csv")
+    monkeypatch.setenv("MODEL_DIR", "modelos")
+    monkeypatch.setenv("DATABASE_PATH", "data/predicciones.db")
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "file:./mlruns")
+    monkeypatch.setenv("MLFLOW_EXPERIMENT_NAME", "riesgo_ictus")
+    monkeypatch.setenv("RANDOM_SEED", "42")
+    cfg = config.cargar_config(env_file=tmp_path / "no_existe.env")
+    assert cfg.random_seed == 42
+    assert cfg.data_path.is_absolute()
+    assert cfg.data_path.name == "stroke_dataset.csv"
+
+
+@pytest.mark.parametrize(
+    "llamada",
+    [
+        lambda: preprocesado.preprocesar(generar_df_sintetico()),
+        lambda: datos.dividir(generar_df_sintetico(), semilla=42),
+        lambda: evaluacion.evaluar(np.array([0, 1]), np.array([0.1, 0.9])),
+    ],
+)
+def test_stubs_pendientes_lanzan_not_implemented(llamada):
+    with pytest.raises(NotImplementedError):
+        llamada()

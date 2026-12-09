@@ -1,0 +1,29 @@
+name: Dailies
+
+# GitHub Actions usa UTC. Madrid es UTC+1 en invierno y UTC+2 en verano, así que
+# se programan ambas horas posibles; scripts/dailies.py comprueba la hora local
+# y solo actúa a las 9:00 (crear) y a las 20:00 (cerrar).
+on:
+  schedule:
+    - cron: "0 7,8 * * *"    # 9:00 Madrid
+    - cron: "0 18,19 * * *"  # 20:00 Madrid
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Acción a forzar (auto respeta la hora de Madrid)"
+        type: choice
+        options: [auto, create, done]
+        default: auto
+
+permissions:
+  contents: read
+
+jobs:
+  dailies:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crear o cerrar el daily según la hora de Madrid
+        run: python3 scripts/dailies.py --action "${{ github.event.inputs.action || 'auto' }}"

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from math import ceil
+
 import pandas as pd
+from sklearn.model_selection import train_test_split
 
 from src.preprocesado import TARGET
 
@@ -27,10 +30,21 @@ def dividir(
         ``(train, val, test)`` DataFrames with disjoint rows.
 
     Raises:
-        NotImplementedError: Until E-03 is merged.
         ValueError: If the proportions are not in (0, 1) or sum to 1 or more.
     """
-    raise NotImplementedError("E-03: implementar dividir")
+    if not (0 < prop_val < 1 and 0 < prop_test < 1 and prop_val + prop_test < 1):
+        raise ValueError("Validation and test proportions must be positive and sum to less than 1.")
+
+    development, test = train_test_split(
+        df, test_size=prop_test, random_state=semilla, stratify=df[TARGET]
+    )
+    train, val = train_test_split(
+        development,
+        test_size=ceil(len(df) * prop_val),
+        random_state=semilla,
+        stratify=development[TARGET],
+    )
+    return train, val, test
 
 
 __all__ = ["dividir", "TARGET"]

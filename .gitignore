@@ -1,0 +1,41 @@
+# Entornos virtuales
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Secretos y configuración local
+.env
+.env.*
+!.env.example
+
+# Datos (el CSV y la base SQLite no se suben a Git)
+data/*
+!data/.gitkeep
+*.csv
+*.xlsx
+
+# Experimentos MLflow locales
+mlruns/
+mlartifacts/
+mlflow.db
+
+# Modelos: el modelo final SÍ se versiona. Los intermedios y checkpoints no.
+modelos/checkpoints/
+modelos/*.tmp
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.txt
+desktop.ini
+.vscode/
+.idea/
+
+# Base SQLite de predicciones
+*.db
+*.sqlite3

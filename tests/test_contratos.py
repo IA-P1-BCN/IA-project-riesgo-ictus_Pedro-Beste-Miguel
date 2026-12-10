@@ -94,17 +94,6 @@ def test_config_lee_variables(monkeypatch, tmp_path):
     assert cfg.data_path.name == "stroke_dataset.csv"
 
 
-@pytest.mark.parametrize(
-    "llamada",
-    [
-        lambda: evaluacion.evaluar(np.array([0, 1]), np.array([0.1, 0.9])),
-    ],
-)
-def test_stubs_pendientes_lanzan_not_implemented(llamada):
-    with pytest.raises(NotImplementedError):
-        llamada()
-
-
 def test_preprocesado_reutiliza_estadisticas_y_esquema_de_train():
     train = generar_df_sintetico(n=3)
     train["bmi"] = [20.0, 40.0, np.nan]

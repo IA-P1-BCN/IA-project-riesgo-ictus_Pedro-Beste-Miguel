@@ -1,6 +1,6 @@
 # ADR-001: Tratamiento del desbalance de clases
 
-- **Estado:** Propuesto (pasa a Aceptado cuando lo apruebe el equipo).
+- **Estado:** Aceptado (PR #39 aprobada y fusionada en `dev`).
 - **Issue:** #6
 - **Fuente de los datos:** [Stroke Prediction Dataset (fedesoriano) en Kaggle](https://www.kaggle.com/datasets/fedesoriano/stroke-prediction-dataset).
   La página no documenta en detalle el método de muestreo, así que la causa del desbalance que se describe abajo es una hipótesis.

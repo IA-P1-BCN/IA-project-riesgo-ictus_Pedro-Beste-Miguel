@@ -23,8 +23,8 @@ def dividir(
     Args:
         df: Full dataset including the ``stroke`` column.
         semilla: Random seed for reproducibility.
-        prop_val: Fraction of rows for validation.
-        prop_test: Fraction of rows for test.
+        prop_val: Fraction of the full dataset reserved for validation.
+        prop_test: Fraction of the full dataset reserved for test.
 
     Returns:
         ``(train, val, test)`` DataFrames with disjoint rows.

@@ -5,6 +5,15 @@ from __future__ import annotations
 from typing import TypedDict
 
 import numpy as np
+from sklearn.metrics import (
+    accuracy_score,
+    confusion_matrix,
+    f1_score,
+    precision_recall_curve,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+)
 
 
 class Metricas(TypedDict):
@@ -39,9 +48,24 @@ def evaluar(
         confusion matrix counts.
 
     Raises:
-        NotImplementedError: Until E-14 / E-04 defines the implementation.
+        ValueError: If ``y_true`` contains only one class (AUC-ROC is undefined).
     """
-    raise NotImplementedError("Implementar evaluar (ver issue de evaluacion)")
+    y_true = np.asarray(y_true)
+    y_prob = np.asarray(y_prob)
+    y_pred = (y_prob >= umbral).astype(int)
+    tn, fp, fn, tp = confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel()
+    return Metricas(
+        recall=float(recall_score(y_true, y_pred, zero_division=0)),
+        precision=float(precision_score(y_true, y_pred, zero_division=0)),
+        f1=float(f1_score(y_true, y_pred, zero_division=0)),
+        auc_roc=float(roc_auc_score(y_true, y_prob)),
+        accuracy=float(accuracy_score(y_true, y_pred)),
+        tn=int(tn),
+        fp=int(fp),
+        fn=int(fn),
+        tp=int(tp),
+        umbral=float(umbral),
+    )
 
 
 def elegir_umbral(
@@ -52,6 +76,8 @@ def elegir_umbral(
     """Pick the threshold that maximises recall subject to a minimum precision.
 
     Must be called with validation data only. Never with the test split.
+    If several thresholds give the same maximum recall, the highest one is
+    chosen (fewer positive predictions).
 
     Args:
         y_true: Validation labels.
@@ -62,7 +88,25 @@ def elegir_umbral(
         The chosen threshold in ``[0, 1]``.
 
     Raises:
-        NotImplementedError: Until the selection task is merged.
-        ValueError: If no threshold meets ``precision_minima``.
+        ValueError: If no threshold meets ``precision_minima``, or if
+            ``y_true`` has no positive cases.
     """
-    raise NotImplementedError("Implementar elegir_umbral (seleccion del modelo)")
+    y_true = np.asarray(y_true)
+    if not 0 <= precision_minima <= 1:
+        raise ValueError("precision_minima must be in [0, 1].")
+    if y_true.sum() == 0:
+        raise ValueError("Validation labels contain no positive cases.")
+
+    precision, recall, thresholds = precision_recall_curve(y_true, y_prob)
+    # The last precision/recall pair has no threshold; drop it to align arrays.
+    precision, recall = precision[:-1], recall[:-1]
+
+    valido = precision >= precision_minima
+    if not valido.any():
+        raise ValueError(
+            f"No threshold reaches a validation precision of {precision_minima:.2f}."
+        )
+
+    recall_max = recall[valido].max()
+    candidatos = np.flatnonzero(valido & (recall == recall_max))
+    return float(thresholds[candidatos.max()])

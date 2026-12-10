@@ -1,10 +1,13 @@
 """Crea y cierra los dailies del Project de GitHub según la hora de Madrid.
 
-- A las 9:00 (Madrid) crea el item de borrador "Daily DD/MM/YYYY" en la columna In progress,
-  si no existe todavía. Es idempotente: dos ejecuciones de la mañana no duplican el daily.
-- A las 20:00 (Madrid) mueve el daily del día a la columna Done (historial).
+- De 9:00 a 19:59 (Madrid) crea el item de borrador "Daily DD/MM/YYYY" en la columna In progress,
+  si no existe todavía. Es idempotente: las ejecuciones repetidas no duplican el daily.
+- De 20:00 a 23:59 (Madrid) mueve el daily del día a la columna Done (historial).
+  Es idempotente y no hace nada si el daily no existe.
 
-Se ejecuta desde GitHub Actions (cron en UTC; el script comprueba la hora local).
+Se ejecuta cada hora desde GitHub Actions. Usar una ventana en vez de una hora exacta evita
+perder la acción si GitHub retrasa o salta una ejecución programada.
+
 Requiere la variable de entorno GH_TOKEN con permisos de Projects.
 """
 
@@ -21,8 +24,8 @@ PROJECT_ID = "PVT_kwDOE6KzAs4BvNLg"
 STATUS_FIELD_ID = "PVTSSF_lADOE6KzAs4BvNLgzhtORIE"
 STATUS_IN_PROGRESS = "3c832ed1"
 STATUS_DONE = "35ca0608"
-CREATE_HOUR = 9
-DONE_HOUR = 20
+CREATE_FROM_HOUR = 9  # inclusive
+DONE_FROM_HOUR = 20  # inclusive; hasta medianoche
 TIMEZONE = "Europe/Madrid"
 
 TEMPLATE = """Daily {date}
@@ -190,7 +193,7 @@ def parse_args(argv):
         "--action",
         choices=["auto", "create", "done"],
         default="auto",
-        help="auto: decide según la hora de Madrid (9:00 crea, 20:00 cierra). "
+        help="auto: decide según la hora de Madrid (9:00-19:59 crea, 20:00-23:59 cierra). "
         "create/done: fuerza la acción (útil para pruebas manuales).",
     )
     return parser.parse_args(argv)
@@ -211,12 +214,12 @@ def main(argv=None):
     action = args.action
 
     if action == "auto":
-        if now.hour == CREATE_HOUR:
+        if CREATE_FROM_HOUR <= now.hour < DONE_FROM_HOUR:
             action = "create"
-        elif now.hour == DONE_HOUR:
+        elif now.hour >= DONE_FROM_HOUR:
             action = "done"
         else:
-            print(f"Hora de Madrid {now:%H:%M}: fuera de la ventana de 9:00 y 20:00. No se hace nada.")
+            print(f"Hora de Madrid {now:%H:%M}: antes de las 9:00. No se hace nada.")
             return 0
 
     if action == "create":

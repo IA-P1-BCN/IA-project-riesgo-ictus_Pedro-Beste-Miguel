@@ -58,7 +58,7 @@ pytest                                    # tests
 
 ### Baseline: regresión logística (E-04)
 
-Ejecución: `python -m src.train` (split estratificado 65 / 15 / 20 %, semilla 42, `class_weight='balanced'`,
+Ejecución: `python src/train.py` (split estratificado 65 / 15 / 20 %, semilla 42, `class_weight='balanced'`,
 umbral 0,6898 elegido en validación con precisión mínima del 20 %, según [ADR-001](specs/adr-001-tratamiento-desbalance.md)).
 
 | Partición | Recall | Precisión | F1 | AUC-ROC | Positivos |
@@ -74,11 +74,17 @@ Matriz de confusión en test: TN 807, FP 140, FN 22, TP 28.
 - Precisión: [0,111; 0,221].
 
 **Diferencia train/test (alarma RF-06).** El recall de test es 5,5 puntos inferior al de train, por encima del
-umbral de 5 puntos. Explicación:
-- Test tiene solo 50 positivos. Con esa muestra el error estándar del recall es de unos 7 puntos, así que la
-  diferencia está dentro del ruido muestral. El recall de train (0,615) cae dentro del intervalo de test.
-- La brecha no es un sobreajuste del modelo: la regresión logística tiene 4 variables de entrada, poca capacidad,
-  y el AUC-ROC apenas cambia (0,847 frente a 0,843).
+umbral de 5 puntos. Para cuantificarla, se calcula el IC 95 % bootstrap de la diferencia recall train − recall test
+(2.000 remuestreos, cada partición remuestreada por separado): **[−0,095; +0,212]**. El intervalo incluye el 0, así que
+la diferencia es compatible con el ruido muestral, pero no puede descartarse. Explicación:
+- Test tiene solo 50 positivos. Su IC de recall tiene unos 28 puntos de ancho, así que la muestra no permite
+  afirmar que la brecha sea real ni que no lo sea.
+- El recall de train es *in-sample* (el modelo se ajustó con esos mismos datos), por lo que está sesgado al alza.
+  El IC no corrige ese sesgo: la comparación es orientativa.
+- La brecha no es un indicio claro de sobreajuste: el modelo tiene 10 variables clínicas que tras el one-hot son
+  19 entradas, con poca capacidad frente a las 3.236 filas de train, y el AUC-ROC apenas cambia (0,847 frente a 0,843).
+  Esto sugiere poca señal de sobreajuste, pero no lo demuestra.
+- Se reevaluará con validación cruzada (M-02), que dará más muestra de positivos para comparar particiones.
 - Validación (0,568) y test (0,560) están prácticamente igual, lo que indica que el umbral se transfiere bien a datos no vistos.
 
 **Precisión en test.** La precisión de test (0,167) queda por debajo del 20 % del ADR, pero su intervalo

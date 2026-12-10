@@ -68,6 +68,65 @@ def evaluar(
     )
 
 
+def intervalo_bootstrap(
+    y_true: np.ndarray,
+    y_prob: np.ndarray,
+    umbral: float,
+    n_iter: int = 2000,
+    semilla: int = 42,
+    nivel: float = 0.95,
+) -> dict[str, tuple[float, float]]:
+    """Bootstrap confidence intervals for recall and precision at a fixed threshold.
+
+    Resamples rows with replacement. Resamples without positives are skipped for
+    recall, and resamples without positive predictions are skipped for precision.
+    Use it to report uncertainty, never to choose the threshold.
+
+    Args:
+        y_true: True labels, shape ``(n,)``.
+        y_prob: Predicted probabilities of class 1, shape ``(n,)``.
+        umbral: Decision threshold used for the predictions.
+        n_iter: Number of bootstrap resamples.
+        semilla: Seed for the resampling.
+        nivel: Confidence level, in ``(0, 1)``.
+
+    Returns:
+        ``{"recall": (low, high), "precision": (low, high)}``.
+
+    Raises:
+        ValueError: If ``y_true`` has no positives or no interval can be estimated.
+    """
+    y_true = np.asarray(y_true).astype(int)
+    y_pred = (np.asarray(y_prob) >= umbral).astype(int)
+    if y_true.sum() == 0:
+        raise ValueError("y_true contains no positive cases.")
+
+    rng = np.random.default_rng(semilla)
+    n = len(y_true)
+    recalls: list[float] = []
+    precisiones: list[float] = []
+    for _ in range(n_iter):
+        indices = rng.integers(0, n, n)
+        t = y_true[indices]
+        p = y_pred[indices]
+        tp = np.sum((t == 1) & (p == 1))
+        if t.sum() > 0:
+            recalls.append(tp / t.sum())
+        if p.sum() > 0:
+            precisiones.append(tp / p.sum())
+    if not recalls or not precisiones:
+        raise ValueError("Not enough resamples to estimate the intervals.")
+
+    alpha = (1 - nivel) / 2
+    low_high = [alpha, 1 - alpha]
+    rec_low, rec_high = np.quantile(recalls, low_high)
+    pre_low, pre_high = np.quantile(precisiones, low_high)
+    return {
+        "recall": (float(rec_low), float(rec_high)),
+        "precision": (float(pre_low), float(pre_high)),
+    }
+
+
 def elegir_umbral(
     y_true: np.ndarray,
     y_prob: np.ndarray,

@@ -79,3 +79,27 @@ def test_entrenar_baseline_devuelve_metricas_de_las_tres_particiones():
     for particion in ("train", "val", "test"):
         assert resultado[particion]["umbral"] == pytest.approx(resultado["umbral"])
     assert set(resultado["diferencias"]) == {"recall", "precision", "f1", "auc_roc"}
+
+
+def test_intervalo_bootstrap_contiene_el_valor_puntual_en_caso_perfecto():
+    y_true = np.array([1] * 20 + [0] * 80)
+    y_prob = np.concatenate([np.full(20, 0.9), np.full(80, 0.1)])
+    ic = evaluacion.intervalo_bootstrap(y_true, y_prob, umbral=0.5, n_iter=300)
+    assert ic["recall"] == pytest.approx((1.0, 1.0))
+    assert ic["precision"] == pytest.approx((1.0, 1.0))
+
+
+def test_intervalo_bootstrap_es_reproducible_y_ordenado():
+    rng = np.random.default_rng(3)
+    y_true = (rng.random(200) < 0.2).astype(int)
+    y_prob = np.clip(0.4 * y_true + rng.random(200) * 0.6, 0, 1)
+    ic1 = evaluacion.intervalo_bootstrap(y_true, y_prob, 0.5, n_iter=300, semilla=42)
+    ic2 = evaluacion.intervalo_bootstrap(y_true, y_prob, 0.5, n_iter=300, semilla=42)
+    assert ic1 == ic2
+    for bajo, alto in ic1.values():
+        assert 0 <= bajo <= alto <= 1
+
+
+def test_intervalo_bootstrap_rechaza_sin_positivos():
+    with pytest.raises(ValueError):
+        evaluacion.intervalo_bootstrap(np.zeros(5, dtype=int), np.linspace(0, 1, 5), 0.5)

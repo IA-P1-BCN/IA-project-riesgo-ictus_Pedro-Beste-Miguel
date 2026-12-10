@@ -15,7 +15,7 @@ import pandas as pd
 
 from src import datos
 from src.config import cargar_config
-from src.evaluacion import Metricas, elegir_umbral, evaluar
+from src.evaluacion import Metricas, elegir_umbral, evaluar, intervalo_bootstrap
 from src.modelos import RegresionLogisticaRiesgo
 from src.preprocesado import TARGET, preprocesar
 
@@ -65,7 +65,8 @@ def entrenar_baseline(
     metricas_train = evaluar(y_train, modelo.predict_proba(X_train), umbral)
     metricas_val = evaluar(y_val, modelo.predict_proba(X_val), umbral)
     # The test split is evaluated once, after the threshold is fixed.
-    metricas_test = evaluar(y_test, modelo.predict_proba(X_test), umbral)
+    prob_test = modelo.predict_proba(X_test)
+    metricas_test = evaluar(y_test, prob_test, umbral)
 
     return {
         "umbral": umbral,
@@ -73,6 +74,8 @@ def entrenar_baseline(
         "val": metricas_val,
         "test": metricas_test,
         "diferencias": _diferencias(metricas_train, metricas_test),
+        # Uncertainty of the test metrics (reporting only, RF-06 / informe).
+        "ic_test": intervalo_bootstrap(y_test, prob_test, umbral, semilla=semilla),
     }
 
 
@@ -95,6 +98,8 @@ def _imprimir_informe(resultado: dict[str, Any]) -> None:
     for clave, diferencia in resultado["diferencias"].items():
         alarma = " ALARMA: |diferencia| > 5 puntos" if abs(diferencia) > UMBRAL_DIFERENCIA else ""
         print(f"diferencia test-train {clave}: {diferencia:+.3f}{alarma}")
+    for clave, (bajo, alto) in resultado["ic_test"].items():
+        print(f"IC 95 % bootstrap test {clave}: [{bajo:.3f}, {alto:.3f}]")
 
 
 def main() -> None:

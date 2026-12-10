@@ -11,6 +11,10 @@ from typing import Optional
 
 import numpy as np
 import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 TARGET = "stroke"
 
@@ -34,6 +38,9 @@ COLUMNAS_CATEGORICAS: tuple[str, ...] = (
 class Preprocesador:
     """Stateful transformer: imputation, encoding and scaling fitted on train only."""
 
+    def __init__(self) -> None:
+        self._transformer: ColumnTransformer | None = None
+
     def ajustar(self, df: pd.DataFrame) -> "Preprocesador":
         """Learn imputation values, categories and scaling statistics from ``df``.
 
@@ -44,11 +51,23 @@ class Preprocesador:
 
         Returns:
             The fitted instance (``self``).
-
-        Raises:
-            NotImplementedError: Until the implementation task (E-02) is merged.
         """
-        raise NotImplementedError("E-02: implementar Preprocesador.ajustar")
+        numeric = make_pipeline(
+            SimpleImputer(strategy="median", keep_empty_features=True),
+            StandardScaler(),
+        )
+        categorical = make_pipeline(
+            SimpleImputer(strategy="most_frequent", keep_empty_features=True),
+            OneHotEncoder(handle_unknown="ignore", sparse_output=False),
+        )
+        transformer = ColumnTransformer(
+            [
+                ("numeric", numeric, list(COLUMNAS_NUMERICAS)),
+                ("categorical", categorical, list(COLUMNAS_CATEGORICAS)),
+            ]
+        )
+        self._transformer = transformer.fit(df)
+        return self
 
     def transformar(self, df: pd.DataFrame) -> np.ndarray:
         """Apply the fitted transformation to ``df``.
@@ -60,10 +79,11 @@ class Preprocesador:
             Feature matrix ``X`` ready for a model, shape ``(len(df), n_features)``.
 
         Raises:
-            NotImplementedError: Until E-02 is merged.
-            RuntimeError: If called before ``ajustar`` (once implemented).
+            RuntimeError: If called before ``ajustar``.
         """
-        raise NotImplementedError("E-02: implementar Preprocesador.transformar")
+        if self._transformer is None:
+            raise RuntimeError("El preprocesador debe ajustarse antes de transformar.")
+        return self._transformer.transform(df)
 
 
 def preprocesar(
@@ -80,8 +100,7 @@ def preprocesar(
 
     Returns:
         A tuple ``(X, preprocesador)``.
-
-    Raises:
-        NotImplementedError: Until E-02 is merged.
     """
-    raise NotImplementedError("E-02: implementar preprocesar")
+    if preprocesador is None:
+        preprocesador = Preprocesador().ajustar(df)
+    return preprocesador.transformar(df), preprocesador

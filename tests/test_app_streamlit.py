@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import fields
 from pathlib import Path
 
 import pytest
 from sklearn.linear_model import LogisticRegression
 
+from src.config import Config
 from src.paquete import guardar_paquete
 from src.preprocesado import TARGET, preprocesar
 from tests.datos_sinteticos import generar_df_sintetico
@@ -15,6 +17,35 @@ pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest  # noqa: E402  (requires streamlit)
 
 APP = Path(__file__).resolve().parent.parent / "app" / "streamlit_app.py"
+ENV_EXAMPLE = Path(__file__).resolve().parent.parent / ".env.example"
+
+
+def _variables_de_ejemplo() -> dict[str, str]:
+    """Read the defaults from ``.env.example`` (the tracked template)."""
+    variables: dict[str, str] = {}
+    for linea in ENV_EXAMPLE.read_text(encoding="utf-8").splitlines():
+        linea = linea.strip()
+        if not linea or linea.startswith("#") or "=" not in linea:
+            continue
+        nombre, valor = linea.split("=", 1)
+        variables[nombre.strip()] = valor.strip()
+    return variables
+
+
+@pytest.fixture(autouse=True)
+def variables_de_entorno(monkeypatch):
+    """Define every variable that ``cargar_config`` needs.
+
+    Values come from ``.env.example``, so the tests work on a clean checkout
+    without a local ``.env``. If a new required variable is added to ``Config``
+    and not to the template, the fixture fails with a clear message.
+    """
+    variables = _variables_de_ejemplo()
+    requeridas = {campo.name.upper() for campo in fields(Config)}
+    faltan = requeridas - variables.keys()
+    assert not faltan, f"Faltan variables en .env.example: {sorted(faltan)}"
+    for nombre, valor in variables.items():
+        monkeypatch.setenv(nombre, valor)
 
 
 def _guardar_paquete_de_prueba(directorio: Path) -> None:

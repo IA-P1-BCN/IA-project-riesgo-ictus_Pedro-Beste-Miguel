@@ -4,20 +4,33 @@ Flow: stratified split -> preprocessing fitted on train -> training with
 ``class_weight='balanced'`` -> threshold chosen on validation -> one evaluation
 on test. MLflow logging and model packaging are handled by E-09 and E-07.
 
-Run with ``python -m src.train`` from the project root.
+Run with ``python src/train.py`` or ``python -m src.train`` from the project root.
 """
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
 from typing import Any
 
-import pandas as pd
+# Make ``src`` importable when this file is run as a script (``python src/train.py``).
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-from src import datos
-from src.config import cargar_config
-from src.evaluacion import Metricas, elegir_umbral, evaluar, intervalo_bootstrap
-from src.modelos import RegresionLogisticaRiesgo
-from src.preprocesado import TARGET, preprocesar
+import pandas as pd  # noqa: E402  (imports after sys.path setup)
+
+from src import datos  # noqa: E402
+from src.config import cargar_config  # noqa: E402
+from src.evaluacion import (  # noqa: E402
+    Metricas,
+    elegir_umbral,
+    evaluar,
+    intervalo_bootstrap,
+    intervalo_bootstrap_diferencia_recall,
+)
+from src.modelos import RegresionLogisticaRiesgo  # noqa: E402
+from src.preprocesado import TARGET, preprocesar  # noqa: E402
 
 PROP_VAL = 0.15
 PROP_TEST = 0.20
@@ -65,8 +78,14 @@ def entrenar_baseline(
     metricas_train = evaluar(y_train, modelo.predict_proba(X_train), umbral)
     metricas_val = evaluar(y_val, modelo.predict_proba(X_val), umbral)
     # The test split is evaluated once, after the threshold is fixed.
+    prob_train = modelo.predict_proba(X_train)
     prob_test = modelo.predict_proba(X_test)
     metricas_test = evaluar(y_test, prob_test, umbral)
+
+    # Uncertainty (reporting only): test metrics, and the train-minus-test recall gap.
+    punto, bajo, alto = intervalo_bootstrap_diferencia_recall(
+        y_train, prob_train, y_test, prob_test, umbral, semilla=semilla
+    )
 
     return {
         "umbral": umbral,
@@ -74,8 +93,8 @@ def entrenar_baseline(
         "val": metricas_val,
         "test": metricas_test,
         "diferencias": _diferencias(metricas_train, metricas_test),
-        # Uncertainty of the test metrics (reporting only, RF-06 / informe).
         "ic_test": intervalo_bootstrap(y_test, prob_test, umbral, semilla=semilla),
+        "brecha_recall_train_test": {"punto": punto, "ic": (bajo, alto)},
     }
 
 
@@ -100,6 +119,12 @@ def _imprimir_informe(resultado: dict[str, Any]) -> None:
         print(f"diferencia test-train {clave}: {diferencia:+.3f}{alarma}")
     for clave, (bajo, alto) in resultado["ic_test"].items():
         print(f"IC 95 % bootstrap test {clave}: [{bajo:.3f}, {alto:.3f}]")
+    brecha = resultado["brecha_recall_train_test"]
+    bajo, alto = brecha["ic"]
+    print(
+        f"brecha recall train-test: {brecha['punto']:+.3f} "
+        f"IC 95 % bootstrap de la diferencia: [{bajo:+.3f}, {alto:+.3f}]"
+    )
 
 
 def main() -> None:

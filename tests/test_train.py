@@ -1,6 +1,11 @@
 """Checks that training and validation use separate data."""
 
+from pathlib import Path
+
 import numpy as np
+import pytest
+
+from src.modelos import RedDensa
 
 from src import train
 from src.paquete import cargar_paquete
@@ -42,12 +47,12 @@ def test_train_logs_validation_and_preserves_final_model(tmp_path, monkeypatch):
     assert not config.model_dir.exists()
 
 
-def make_example(seed):
-    assert seed == 42
-    return ExampleModel()
+def make_small_keras(seed):
+    return RedDensa(hidden_units=(4,), epochs=2, random_seed=seed)
 
 
-def test_cli_creates_a_validation_run(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("model_name", ["baseline", "tests.test_train:make_small_keras"])
+def test_cli_creates_a_validation_run(tmp_path, monkeypatch, capsys, model_name):
     from mlflow import MlflowClient
 
     monkeypatch.chdir(tmp_path)
@@ -66,9 +71,8 @@ def test_cli_creates_a_validation_run(tmp_path, monkeypatch, capsys):
     for key in variables:
         monkeypatch.delenv(key, raising=False)
     env_path.write_text("".join(f"{key}={value}\n" for key, value in variables.items()))
-    monkeypatch.setattr(train, "evaluar", lambda y, probabilities, umbral: {"recall": 0.0})
     try:
-        assert train.main(["--modelo", "tests.test_train:make_example", "--config", str(env_path)]) == 0
+        assert train.main(["--modelo", model_name, "--config", str(env_path)]) == 0
     finally:
         for key in variables:
             monkeypatch.delenv(key, raising=False)
@@ -78,8 +82,16 @@ def test_cli_creates_a_validation_run(tmp_path, monkeypatch, capsys):
     (run,) = client.search_runs([experiment.experiment_id])
     assert run.info.status == "FINISHED"
     assert run.data.params["particion"] == "validacion"
-    assert run.data.metrics == {"recall": 0.0}
+    assert {"recall", "precision", "f1", "auc_roc"} <= run.data.metrics.keys()
+    assert sum(run.data.metrics[key] for key in ("tn", "fp", "fn", "tp")) == 20
     assert [artifact.path for artifact in client.list_artifacts(run.info.run_id, "modelo")] == [
         "modelo/paquete.zip"
     ]
+    download = tmp_path / "download"
+    download.mkdir()
+    package_path = Path(client.download_artifacts(run.info.run_id, "modelo/paquete.zip", str(download)))
+    model, preprocessor, metadata = cargar_paquete(package_path.parent)
+    inputs = generar_df_sintetico(n=2)
+    assert np.isfinite(model.predict_proba(preprocessor.transformar(inputs))).all()
+    assert metadata["metricas"]["recall"] == run.data.metrics["recall"]
     assert run.info.run_id in capsys.readouterr().out

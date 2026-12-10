@@ -65,7 +65,8 @@ _Pendiente: se acordará por el equipo antes de los experimentos finales. Ver `s
 
 ## Tratamiento del desbalance
 
-_Pendiente: se decidirá por el equipo (`class_weight`, sobremuestreo dentro del train o ajuste del umbral)._
+Se usa `class_weight` en el entrenamiento y ajuste del umbral de decisión sobre validación (precisión mínima del 20 %).
+Sin sobremuestreo. Decisión, alternativas descartadas y riesgos en [ADR-001](specs/adr-001-tratamiento-desbalance.md).
 
 ## Despliegue
 

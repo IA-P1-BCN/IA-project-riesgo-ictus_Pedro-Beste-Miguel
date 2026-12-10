@@ -97,7 +97,6 @@ def test_config_lee_variables(monkeypatch, tmp_path):
 @pytest.mark.parametrize(
     "llamada",
     [
-        lambda: datos.dividir(generar_df_sintetico(), semilla=42),
         lambda: evaluacion.evaluar(np.array([0, 1]), np.array([0.1, 0.9])),
     ],
 )
@@ -129,3 +128,20 @@ def test_preprocesado_reutiliza_estadisticas_y_esquema_de_train():
 def test_preprocesado_requiere_ajuste():
     with pytest.raises(RuntimeError):
         preprocesado.Preprocesador().transformar(generar_df_sintetico())
+
+
+def test_dividir_estratifica_y_reserva_filas_reproducibles():
+    df = generar_df_sintetico(n=500, prop_positivos=0.1)
+    splits = datos.dividir(df, semilla=42, prop_val=0.15, prop_test=0.25)
+    repeated = datos.dividir(df, semilla=42, prop_val=0.15, prop_test=0.25)
+    assert [len(split) for split in splits] == [300, 75, 125]
+    assert sorted(index for split in splits for index in split.index) == list(df.index)
+    for split, same in zip(splits, repeated):
+        assert split.equals(same)
+        assert split["stroke"].mean() == pytest.approx(df["stroke"].mean(), abs=0.02)
+
+
+@pytest.mark.parametrize(("prop_val", "prop_test"), [(0, 0.2), (0.5, 0.5), (0.2, float("nan"))])
+def test_dividir_rechaza_proporciones_invalidas(prop_val, prop_test):
+    with pytest.raises(ValueError):
+        datos.dividir(generar_df_sintetico(), 42, prop_val, prop_test)

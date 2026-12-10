@@ -95,11 +95,30 @@ positivos, la precisión es la métrica más inestable del informe.
 - Validación tiene 37 positivos y el umbral depende de esa muestra. La validación cruzada (M-02) lo estabilizará.
 - Las variables más influyentes y la comparación con la red neuronal quedan para los siguientes hitos.
 
-_Pendiente: regla de elección del modelo final y resultados de la red neuronal (E-05)._
+_Pendiente: resultados de la red neuronal (E-05) y comparación con el baseline para elegir el modelo final._
 
 ## Regla de elección del modelo
 
-_Pendiente: se acordará por el equipo antes de los experimentos finales. Ver `specs/evaluacion.md`._
+La regla se fija **antes de mirar el test** y se decide solo con métricas de validación. Se aplica a todos los
+candidatos (baseline, red densa y sus variantes de hiperparámetros registradas en MLflow):
+
+1. **Filtro de precisión.** Se descarta el candidato si, con su umbral elegido en validación, no alcanza una
+   **precisión mínima del 20 %** en validación. El valor sale de la prevalencia (4,98 %): exige al menos 4 veces la
+   precisión de un clasificador sin información y admite como máximo 4 falsas alarmas por positivo real.
+2. **Selección por recall.** Entre los que pasan el filtro, se elige el de **mayor recall de validación**, porque es
+   la métrica principal: interesa no dejar pasar pacientes con ictus.
+3. **Desempate.** A igualdad de recall, gana el de **mayor AUC-ROC de validación**. Si aún empatan, se prefiere el
+   modelo más simple (menos hiperparámetros y más fácil de explicar).
+4. **Umbral de decisión.** Para cada candidato, el umbral se elige en validación maximizando recall con precisión
+   ≥ 20 %. El umbral del modelo elegido se congela y se guarda en la configuración del paquete (`modelos/`), para
+   que la app use exactamente el mismo valor.
+5. **Evaluación final.** El modelo y el umbral elegidos se evalúan **una sola vez** en test, y ese resultado es el
+   que se publica en el informe. Después del test no se cambia el modelo ni el umbral.
+
+Si ningún candidato alcanza el 20 % de precisión en validación, no se elige modelo: se revisan el preprocesado y los
+hiperparámetros, y el cambio se documenta antes de volver a mirar validación. El razonamiento del 20 % y las
+alternativas descartadas están en [ADR-001](specs/adr-001-tratamiento-desbalance.md); el detalle de métricas y del
+protocolo de datos, en [`specs/evaluacion.md`](specs/evaluacion.md).
 
 ## Tratamiento del desbalance
 

@@ -94,8 +94,10 @@ def intervalo_bootstrap(
         ``{"recall": (low, high), "precision": (low, high)}``.
 
     Raises:
-        ValueError: If ``y_true`` has no positives or no interval can be estimated.
+        ValueError: If ``nivel`` is outside ``(0, 1)``, ``n_iter`` is not positive,
+            ``y_true`` has no positives, or no interval can be estimated.
     """
+    _validar_bootstrap(n_iter, nivel)
     y_true = np.asarray(y_true).astype(int)
     y_pred = (np.asarray(y_prob) >= umbral).astype(int)
     if y_true.sum() == 0:
@@ -125,6 +127,83 @@ def intervalo_bootstrap(
         "recall": (float(rec_low), float(rec_high)),
         "precision": (float(pre_low), float(pre_high)),
     }
+
+
+def intervalo_bootstrap_diferencia_recall(
+    y_a: np.ndarray,
+    prob_a: np.ndarray,
+    y_b: np.ndarray,
+    prob_b: np.ndarray,
+    umbral: float,
+    n_iter: int = 2000,
+    semilla: int = 42,
+    nivel: float = 0.95,
+) -> tuple[float, float, float]:
+    """Bootstrap interval for ``recall(a) - recall(b)`` at a fixed threshold.
+
+    Used for the train/test gap (RF-06): ``a`` is train and ``b`` is test. Each
+    sample is resampled on its own, because the two splits are independent, so
+    the uncertainty of both is included. Resamples without positives in either
+    sample are skipped. Use it to report uncertainty, never to choose anything.
+
+    Args:
+        y_a: Labels of the first sample (e.g. train), shape ``(n_a,)``.
+        prob_a: Probabilities of class 1 for ``y_a``.
+        y_b: Labels of the second sample (e.g. test), shape ``(n_b,)``.
+        prob_b: Probabilities of class 1 for ``y_b``.
+        umbral: Decision threshold applied to both samples.
+        n_iter: Number of bootstrap resamples.
+        semilla: Seed for the resampling.
+        nivel: Confidence level, in ``(0, 1)``.
+
+    Returns:
+        ``(punto, bajo, alto)``: the difference on the full samples and its
+        percentile interval at ``nivel``.
+
+    Raises:
+        ValueError: If ``nivel`` is outside ``(0, 1)``, ``n_iter`` is not positive,
+            either sample has no positives, or no resample is usable.
+    """
+    _validar_bootstrap(n_iter, nivel)
+    ya = np.asarray(y_a).astype(int)
+    pa = (np.asarray(prob_a) >= umbral).astype(int)
+    yb = np.asarray(y_b).astype(int)
+    pb = (np.asarray(prob_b) >= umbral).astype(int)
+    if ya.sum() == 0 or yb.sum() == 0:
+        raise ValueError("Both samples need positive cases to compare recall.")
+
+    rng = np.random.default_rng(semilla)
+    diferencias: list[float] = []
+    for _ in range(n_iter):
+        ia = rng.integers(0, len(ya), len(ya))
+        ib = rng.integers(0, len(yb), len(yb))
+        ra = _recall_o_none(ya[ia], pa[ia])
+        rb = _recall_o_none(yb[ib], pb[ib])
+        if ra is not None and rb is not None:
+            diferencias.append(ra - rb)
+    if not diferencias:
+        raise ValueError("Not enough resamples to estimate the interval.")
+
+    alpha = (1 - nivel) / 2
+    bajo, alto = np.quantile(diferencias, [alpha, 1 - alpha])
+    punto = _recall_o_none(ya, pa) - _recall_o_none(yb, pb)
+    return float(punto), float(bajo), float(alto)
+
+
+def _validar_bootstrap(n_iter: int, nivel: float) -> None:
+    """Reject invalid bootstrap settings before resampling."""
+    if not 0 < nivel < 1:
+        raise ValueError("nivel must be in (0, 1).")
+    if n_iter <= 0:
+        raise ValueError("n_iter must be a positive integer.")
+
+
+def _recall_o_none(y: np.ndarray, pred: np.ndarray) -> float | None:
+    """Return recall for binary arrays, or ``None`` if there are no positives."""
+    positivos = int(y.sum())
+    if positivos == 0:
+        return None
+    return float(np.sum((y == 1) & (pred == 1)) / positivos)
 
 
 def elegir_umbral(

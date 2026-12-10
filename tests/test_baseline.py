@@ -103,3 +103,60 @@ def test_intervalo_bootstrap_es_reproducible_y_ordenado():
 def test_intervalo_bootstrap_rechaza_sin_positivos():
     with pytest.raises(ValueError):
         evaluacion.intervalo_bootstrap(np.zeros(5, dtype=int), np.linspace(0, 1, 5), 0.5)
+
+
+@pytest.mark.parametrize("nivel", [0.0, 1.0, -0.1, 1.5])
+def test_intervalo_bootstrap_rechaza_nivel_fuera_de_rango(nivel):
+    y_true = np.array([1, 0, 1, 0])
+    y_prob = np.array([0.9, 0.1, 0.8, 0.2])
+    with pytest.raises(ValueError, match="nivel"):
+        evaluacion.intervalo_bootstrap(y_true, y_prob, 0.5, nivel=nivel)
+
+
+@pytest.mark.parametrize("n_iter", [0, -5])
+def test_intervalo_bootstrap_rechaza_n_iter_no_positivo(n_iter):
+    y_true = np.array([1, 0, 1, 0])
+    y_prob = np.array([0.9, 0.1, 0.8, 0.2])
+    with pytest.raises(ValueError, match="n_iter"):
+        evaluacion.intervalo_bootstrap(y_true, y_prob, 0.5, n_iter=n_iter)
+
+
+def test_diferencia_recall_es_cero_si_las_particiones_son_iguales():
+    y = np.array([1] * 20 + [0] * 80)
+    prob = np.concatenate([np.full(20, 0.9), np.full(80, 0.1)])
+    punto, bajo, alto = evaluacion.intervalo_bootstrap_diferencia_recall(
+        y, prob, y, prob, 0.5, n_iter=300
+    )
+    assert punto == pytest.approx(0.0)
+    assert bajo <= 0.0 <= alto
+
+
+def test_diferencia_recall_incluye_el_punto_y_es_reproducible():
+    rng = np.random.default_rng(7)
+    y_a = (rng.random(300) < 0.2).astype(int)
+    prob_a = np.clip(0.5 * y_a + rng.random(300) * 0.5, 0, 1)
+    y_b = (rng.random(120) < 0.2).astype(int)
+    prob_b = np.clip(0.3 * y_b + rng.random(120) * 0.7, 0, 1)
+    r1 = evaluacion.intervalo_bootstrap_diferencia_recall(y_a, prob_a, y_b, prob_b, 0.5, n_iter=300)
+    r2 = evaluacion.intervalo_bootstrap_diferencia_recall(y_a, prob_a, y_b, prob_b, 0.5, n_iter=300)
+    assert r1 == r2
+    punto, bajo, alto = r1
+    assert bajo <= punto <= alto
+
+
+def test_diferencia_recall_rechaza_muestra_sin_positivos():
+    y = np.array([1, 0, 1, 0])
+    prob = np.array([0.9, 0.1, 0.8, 0.2])
+    with pytest.raises(ValueError):
+        evaluacion.intervalo_bootstrap_diferencia_recall(
+            y, prob, np.zeros(4, dtype=int), prob, 0.5
+        )
+
+
+def test_diferencia_recall_valida_nivel_y_n_iter():
+    y = np.array([1, 0, 1, 0])
+    prob = np.array([0.9, 0.1, 0.8, 0.2])
+    with pytest.raises(ValueError, match="nivel"):
+        evaluacion.intervalo_bootstrap_diferencia_recall(y, prob, y, prob, 0.5, nivel=1.0)
+    with pytest.raises(ValueError, match="n_iter"):
+        evaluacion.intervalo_bootstrap_diferencia_recall(y, prob, y, prob, 0.5, n_iter=0)

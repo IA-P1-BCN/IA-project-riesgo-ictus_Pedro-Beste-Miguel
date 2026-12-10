@@ -56,8 +56,46 @@ pytest                                    # tests
 
 ## Informe de rendimiento
 
-_Pendiente: se completará con los resultados en test (recall, precisión, F1, AUC-ROC, matriz de confusión,
-variables más influyentes y diferencia train/test)._
+### Baseline: regresión logística (E-04)
+
+Ejecución: `python src/train.py` (split estratificado 65 / 15 / 20 %, semilla 42, `class_weight='balanced'`,
+umbral 0,6898 elegido en validación con precisión mínima del 20 %, según [ADR-001](specs/adr-001-tratamiento-desbalance.md)).
+
+| Partición | Recall | Precisión | F1 | AUC-ROC | Positivos |
+|---|---|---|---|---|---|
+| train | 0,615 | 0,176 | 0,274 | 0,847 | 161 |
+| validación | 0,568 | 0,200 | 0,296 | 0,838 | 37 |
+| test (una sola evaluación) | 0,560 | 0,167 | 0,257 | 0,843 | 50 |
+
+Matriz de confusión en test: TN 807, FP 140, FN 22, TP 28.
+
+**Intervalos de confianza (bootstrap, 95 %, 2.000 remuestreos) en test:**
+- Recall: [0,420; 0,698].
+- Precisión: [0,111; 0,221].
+
+**Diferencia train/test (alarma RF-06).** El recall de test es 5,5 puntos inferior al de train, por encima del
+umbral de 5 puntos. Para cuantificarla, se calcula el IC 95 % bootstrap de la diferencia recall train − recall test
+(2.000 remuestreos, cada partición remuestreada por separado): **[−0,095; +0,212]**. El intervalo incluye el 0, así que
+la diferencia es compatible con el ruido muestral, pero no puede descartarse. Explicación:
+- Test tiene solo 50 positivos. Su IC de recall tiene unos 28 puntos de ancho, así que la muestra no permite
+  afirmar que la brecha sea real ni que no lo sea.
+- El recall de train es *in-sample* (el modelo se ajustó con esos mismos datos), por lo que está sesgado al alza.
+  El IC no corrige ese sesgo: la comparación es orientativa.
+- La brecha no es un indicio claro de sobreajuste: el modelo tiene 10 variables clínicas que tras el one-hot son
+  19 entradas, con poca capacidad frente a las 3.236 filas de train, y el AUC-ROC apenas cambia (0,847 frente a 0,843).
+  Esto sugiere poca señal de sobreajuste, pero no lo demuestra.
+- Se reevaluará con validación cruzada (M-02), que dará más muestra de positivos para comparar particiones.
+- Validación (0,568) y test (0,560) están prácticamente igual, lo que indica que el umbral se transfiere bien a datos no vistos.
+
+**Precisión en test.** La precisión de test (0,167) queda por debajo del 20 % del ADR, pero su intervalo
+[0,111; 0,221] incluye ese valor. El criterio se fijó en validación y se cumple ahí (0,200). Con tan pocos
+positivos, la precisión es la métrica más inestable del informe.
+
+**Limitaciones y siguientes pasos:**
+- Validación tiene 37 positivos y el umbral depende de esa muestra. La validación cruzada (M-02) lo estabilizará.
+- Las variables más influyentes y la comparación con la red neuronal quedan para los siguientes hitos.
+
+_Pendiente: regla de elección del modelo final y resultados de la red neuronal (E-05)._
 
 ## Regla de elección del modelo
 

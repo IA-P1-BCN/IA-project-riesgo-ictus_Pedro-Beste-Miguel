@@ -39,3 +39,16 @@ Propuesta, pendiente de validar con el equipo:
 2. ¿Se usa `class_weight`, sobremuestreo (SMOTE) o solo ajuste de umbral? (Puede combinarse.)
 3. ¿Despliegue en Render: se hace de verdad o queda preparado? (Pendiente.)
 4. El CSV tiene 4981 filas; el dataset de Kaggle tiene 5110. ¿Es la versión correcta?
+
+## Registro y paquete de cada ejecución
+
+`guardar_paquete` reúne el modelo, el preprocesador ajustado y la configuración
+JSON en `paquete.zip`. La escritura sustituye el paquete anterior solo cuando
+el nuevo archivo está completo. `cargar_paquete` devuelve esos tres componentes.
+Carga únicamente paquetes procedentes del equipo o de una fuente de confianza,
+porque el modelo y el preprocesador se serializan con pickle.
+
+`registrar_run` recibe la URI de seguimiento, el nombre del experimento, los
+parámetros, las métricas de evaluación y el directorio del paquete. Registra el
+paquete como artefacto `modelo/paquete.zip` y devuelve el identificador de la
+ejecución. Para el trabajo local, usa `MLFLOW_TRACKING_URI=sqlite:///mlflow.db`.

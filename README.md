@@ -51,6 +51,7 @@ specs/         requisitos y criterios de evaluación
 python src/train.py                                   # informe del baseline
 python -m src.train --modelo baseline --config .env   # entrenar y registrar un candidato en MLflow
 python -m src.validacion_cruzada                      # validación cruzada del baseline (M-02)
+python -m src.validacion_cruzada --anidado            # la misma, con umbral elegido por pliegues internos
 mlflow ui                                 # ver experimentos (http://127.0.0.1:5000)
 streamlit run app/streamlit_app.py        # lanzar la app en local
 pytest                                    # tests
@@ -129,11 +130,49 @@ Lectura:
   la validación del informe, ahora cuantificada.
 - Las métricas por pliegue usan el umbral elegido en ese mismo pliegue, así que son algo **optimistas** y no
   sustituyen la evaluación única en test. Su valor es mostrar la **dispersión**, no dar una estimación final.
+  La variante anidada de abajo cuantifica ese optimismo.
 
 Consecuencia para la elección del modelo: comparar candidatos por un único umbral de validación puede elegir uno
 por suerte de partición. Por eso la regla se apoya en el recall y el AUC de validación, y el umbral definitivo se
 congela y se evalúa en test. Con ~50 positivos en test, la diferencia entre candidatos con recales parecidos debe
 tratarse con cautela.
+
+#### Validación cruzada anidada
+
+Ejecución: `python -m src.validacion_cruzada --anidado` (admite `--pliegues-internos`; 3 por defecto).
+
+La tabla anterior elige el umbral en la misma validación del pliegue que después evalúa, así que su precisión se
+queda cerca del 20 % por construcción. Para estimar el procedimiento completo sin ese sesgo, la variante anidada
+elige el umbral dentro de cada pliegue externo con 3 pliegues internos sobre su train (con las predicciones fuera
+de pliegue) y lo aplica a la validación externa, que el umbral no ha visto. El modelo de cada pliegue externo es
+el mismo, así que el AUC coincide; cambian el umbral y las métricas que dependen de él.
+
+| Pliegue | Train | Val | Positivos (val) | Umbral | Recall | Precisión | F1 | AUC-ROC |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 3187 | 797 | 39 | 0,8274 | 0,436 | 0,315 | 0,366 | 0,855 |
+| 2 | 3187 | 797 | 40 | 0,7751 | 0,500 | 0,179 | 0,263 | 0,829 |
+| 3 | 3187 | 797 | 40 | 0,7907 | 0,375 | 0,221 | 0,278 | 0,822 |
+| 4 | 3187 | 797 | 40 | 0,8336 | 0,250 | 0,278 | 0,263 | 0,832 |
+| 5 | 3188 | 796 | 39 | 0,7817 | 0,359 | 0,165 | 0,226 | 0,847 |
+| **Media ± desv.** | | | | **0,8017 ± 0,0270** | **0,384 ± 0,093** | **0,231 ± 0,064** | **0,279 ± 0,052** | **0,837 ± 0,013** |
+
+Lectura:
+- **El umbral sube y el recall baja.** El umbral pasa de 0,774 a 0,802 y el recall de 0,455 a 0,384: parte de la
+  ganancia aparente de la validación simple venía de elegir el umbral en las mismas filas donde se medía.
+- **La precisión media sube, pero es más variable.** La media pasa a 0,231, con desviación 0,064; en dos de los
+  cinco pliegues queda por debajo del 20 % (0,179 y 0,165). La regla garantiza el 20 % en los datos con los que se
+  elige el umbral, no en datos nuevos. Con ~40 positivos por pliegue, la precisión fuera de muestra es inestable.
+- **El AUC no cambia** (0,837, idéntico pliegue a pliegue), como debe ser: el modelo es el mismo y el umbral no
+  afecta a la ordenación.
+- **Limitación de calibración.** El umbral de cada pliegue externo se elige con predicciones fuera de pliegue de
+  modelos internos entrenados con ~2/3 del train externo, pero el modelo que se evalúa se entrena con todo el
+  train externo. Al cambiar el tamaño de entrenamiento, las probabilidades pueden desplazarse y el umbral no queda
+  exactamente calibrado para ese modelo. Es una limitación conocida de la CV anidada, no un error: evita el sesgo
+  optimista de elegir el umbral en las mismas filas, pero no garantiza la calibración ni sustituye la validación
+  propia del modelo final. No se corrige aumentando los pliegues internos; el umbral del paquete lo elige y congela
+  #22 con su propia validación.
+- Esta es la estimación que hay que usar para valorar el **procedimiento** (ajustar el modelo y elegir el umbral),
+  no la de la tabla anterior. Sigue sin sustituir la evaluación única en test.
 
 ## Regla de elección del modelo
 

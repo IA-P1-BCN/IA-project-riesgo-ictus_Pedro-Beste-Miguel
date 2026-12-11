@@ -48,7 +48,9 @@ specs/         requisitos y criterios de evaluación
 ## Uso
 
 ```powershell
-python -m src.train --modelo baseline --config .env                       # entrenar y registrar un candidato en MLflow
+python src/train.py                                   # informe del baseline
+python -m src.train --modelo baseline --config .env   # entrenar y registrar un candidato en MLflow
+python -m src.validacion_cruzada                      # validación cruzada del baseline (M-02)
 mlflow ui                                 # ver experimentos (http://127.0.0.1:5000)
 streamlit run app/streamlit_app.py        # lanzar la app en local
 pytest                                    # tests
@@ -84,7 +86,7 @@ la diferencia es compatible con el ruido muestral, pero no puede descartarse. Ex
 - La brecha no es un indicio claro de sobreajuste: el modelo tiene 10 variables clínicas que tras el one-hot son
   19 entradas, con poca capacidad frente a las 3.236 filas de train, y el AUC-ROC apenas cambia (0,847 frente a 0,843).
   Esto sugiere poca señal de sobreajuste, pero no lo demuestra.
-- Se reevaluará con validación cruzada (M-02), que dará más muestra de positivos para comparar particiones.
+- Se reevaluó con validación cruzada (M-02): ver la sección siguiente.
 - Validación (0,568) y test (0,560) están prácticamente igual, lo que indica que el umbral se transfiere bien a datos no vistos.
 
 **Precisión en test.** La precisión de test (0,167) queda por debajo del 20 % del ADR, pero su intervalo
@@ -92,10 +94,46 @@ la diferencia es compatible con el ruido muestral, pero no puede descartarse. Ex
 positivos, la precisión es la métrica más inestable del informe.
 
 **Limitaciones y siguientes pasos:**
-- Validación tiene 37 positivos y el umbral depende de esa muestra. La validación cruzada (M-02) lo estabilizará.
+- Validación tiene 37 positivos y el umbral depende de esa muestra. La validación cruzada (M-02) analiza esa
+  estabilidad (ver abajo): la precisión se mantiene, pero el umbral y el recall varían bastante entre pliegues.
 - Las variables más influyentes y la comparación con la red neuronal quedan para los siguientes hitos.
 
 _Pendiente: resultados de la red neuronal (E-05) y comparación con el baseline para elegir el modelo final._
+
+### Validación cruzada del baseline (M-02)
+
+Ejecución: `python -m src.validacion_cruzada` (sin argumentos lee `.env`; admite `--config` y `--n-splits`).
+La validación cruzada usa **solo el conjunto de desarrollo (train + validación, 3.984 filas y 198 positivos)**
+y deja el test reservado. Son 5 pliegues estratificados; en cada pliegue el preprocesado se ajusta únicamente con
+las filas de entrenamiento del pliegue y el umbral se elige con las de validación, con la misma regla del modelo
+final (máximo recall con precisión ≥ 20 %, [ADR-001](specs/adr-001-tratamiento-desbalance.md)). El protocolo está
+en [`specs/evaluacion.md`](specs/evaluacion.md).
+
+| Pliegue | Train | Val | Positivos (val) | Umbral | Recall | Precisión | F1 | AUC-ROC |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 3187 | 797 | 39 | 0,7360 | 0,590 | 0,215 | 0,315 | 0,855 |
+| 2 | 3187 | 797 | 40 | 0,8140 | 0,400 | 0,211 | 0,276 | 0,829 |
+| 3 | 3187 | 797 | 40 | 0,7109 | 0,600 | 0,205 | 0,306 | 0,822 |
+| 4 | 3187 | 797 | 40 | 0,8118 | 0,325 | 0,228 | 0,268 | 0,832 |
+| 5 | 3188 | 796 | 39 | 0,7961 | 0,359 | 0,200 | 0,257 | 0,847 |
+| **Media ± desv.** | | | | **0,7738 ± 0,0473** | **0,455 ± 0,131** | **0,212 ± 0,011** | **0,284 ± 0,025** | **0,837 ± 0,013** |
+
+Lectura:
+- **El AUC-ROC es estable** (0,837 ± 0,013, entre 0,822 y 0,855): la capacidad de ordenar pacientes es la misma
+  en todos los pliegues. Coincide con el 0,843 de test del informe, así que la señal no depende de una partición.
+- **La precisión se mantiene** (0,212 ± 0,011). No es una estimación libre: el umbral de cada pliegue se elige para
+  llegar al 20 %, así que la precisión se queda cerca de ese suelo por construcción.
+- **El umbral y el recall son inestables.** El umbral va de 0,711 a 0,814 y el recall de 0,325 a 0,600, con una
+  desviación de 13 puntos. Con unos 39-40 positivos por pliegue, el punto de corte que fija la regla depende mucho
+  de qué positivos caen en la validación del pliegue. Es la misma fragilidad que ya se veía con los 37 positivos de
+  la validación del informe, ahora cuantificada.
+- Las métricas por pliegue usan el umbral elegido en ese mismo pliegue, así que son algo **optimistas** y no
+  sustituyen la evaluación única en test. Su valor es mostrar la **dispersión**, no dar una estimación final.
+
+Consecuencia para la elección del modelo: comparar candidatos por un único umbral de validación puede elegir uno
+por suerte de partición. Por eso la regla se apoya en el recall y el AUC de validación, y el umbral definitivo se
+congela y se evalúa en test. Con ~50 positivos en test, la diferencia entre candidatos con recales parecidos debe
+tratarse con cautela.
 
 ## Regla de elección del modelo
 

@@ -30,10 +30,34 @@ validación, antes de mirar el test:
 4. Umbral de decisión elegido en validación para maximizar recall con la precisión mínima del 20 %.
 5. Evaluar el modelo y el umbral elegidos **una sola vez** en test, sin cambiarlos después.
 
+## Validación cruzada (M-02)
+
+Se aplica al baseline (regresión logística) para medir cuánto dependen el umbral y las métricas de la partición.
+Implementación: `src/validacion_cruzada.py` (`python -m src.validacion_cruzada`).
+
+- **Datos**: solo el conjunto de desarrollo (train + validación, split 65 / 15 / 20). El **test no participa**; se
+  sigue reservando para la evaluación única del modelo final.
+- **Pliegues**: 5, `StratifiedKFold` con semilla fija y mezcla, estratificados por `stroke`.
+- **Sin fuga**: en cada pliegue, el preprocesado se ajusta solo con las filas de entrenamiento del pliegue y se
+  aplica a su validación.
+- **Umbral**: se elige en la validación de cada pliegue con la misma regla y precisión mínima del 20 % que el
+  modelo final. Sus métricas usan ese umbral, así que son **optimistas**; no sustituyen la evaluación en test.
+- **Salida**: umbral, recall, precisión, F1 y AUC-ROC por pliegue, y media ± desviación típica (muestral) entre
+  pliegues.
+- **Lectura**: el AUC-ROC mide la estabilidad de la ordenación; la dispersión del umbral y del recall mide cuánto
+  depende el punto de corte de la muestra de validación. Un recall estable entre pliegues da más confianza que un
+  único valor de validación.
+
+Resultados del baseline (semilla 42): umbral 0,774 ± 0,047, recall 0,455 ± 0,131, precisión 0,212 ± 0,011,
+F1 0,284 ± 0,025, AUC-ROC 0,837 ± 0,013. El AUC es estable y la precisión se mantiene; el umbral (0,71-0,81) y el
+recall (0,33-0,60) varían porque cada pliegue tiene solo ~40 positivos. Detalle en el
+[README](../README.md#validación-cruzada-del-baseline-m-02).
+
 ## Control de overfitting
 
 - Diferencia train vs. test en recall y F1. Si supera **5 puntos**, documentar y explicar.
 - Curvas de pérdida train/validación guardadas como artefacto en MLflow.
+- La validación cruzada (M-02) aporta la dispersión entre particiones, no una estimación final libre de sesgo.
 
 ## Preguntas abiertas
 

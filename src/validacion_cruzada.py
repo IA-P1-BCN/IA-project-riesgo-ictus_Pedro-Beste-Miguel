@@ -168,6 +168,14 @@ def validar_cruzado_anidado(
     optimism of ``validar_cruzado``, where the threshold is chosen on the same
     rows it is evaluated on.
 
+    The threshold is chosen with models fitted on inner training folds (about
+    ``(n_splits_internos - 1) / n_splits_internos`` of the outer training
+    rows), while the model evaluated with that threshold is fitted on all the
+    outer training rows. Their probability scales can differ, so the threshold
+    is not exactly calibrated for the outer model. That is a known limitation
+    of nested cross-validation, not an error: it avoids the optimistic
+    threshold choice, but it does not guarantee calibration.
+
     Args:
         df: Full dataset, including the ``stroke`` column.
         semilla: Seed for the split, the folds and the model.
@@ -206,18 +214,23 @@ def validar_cruzado_anidado(
             "The development set needs at least n_splits rows of each class "
             f"({positivos} positives, {negativos} negatives, {n_splits} folds)."
         )
-    # Each outer training set keeps roughly (n_splits - 1) / n_splits of the
-    # development rows, which must still feed the inner folds.
-    minimo_internos = min(positivos, negativos) * (n_splits - 1) // n_splits
-    if minimo_internos < n_splits_internos:
-        raise ValueError(
-            "Each outer training set needs at least n_splits_internos rows of each class "
-            f"({minimo_internos} available, {n_splits_internos} inner folds)."
-        )
-
     outer = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=semilla)
+    outer_splits = list(outer.split(desarrollo, y))
+    # Check each outer training set exactly: global class counts are not enough
+    # because stratification can leave one fold with fewer rows of a class.
+    for numero, (indices_train, _) in enumerate(outer_splits, start=1):
+        y_fold = y[indices_train]
+        positivos_fold = int(y_fold.sum())
+        negativos_fold = int(len(y_fold) - positivos_fold)
+        if min(positivos_fold, negativos_fold) < n_splits_internos:
+            raise ValueError(
+                "Each outer training set needs at least n_splits_internos rows of each class "
+                f"(fold {numero}: {positivos_fold} positives, {negativos_fold} negatives, "
+                f"{n_splits_internos} inner folds)."
+            )
+
     pliegues: list[dict[str, Any]] = []
-    for numero, (indices_train, indices_val) in enumerate(outer.split(desarrollo, y), start=1):
+    for numero, (indices_train, indices_val) in enumerate(outer_splits, start=1):
         outer_train = desarrollo.iloc[indices_train]
         outer_val = desarrollo.iloc[indices_val]
         y_outer_train = outer_train[TARGET].to_numpy()
@@ -311,12 +324,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--pliegues-internos",
         type=int,
-        default=N_SPLITS_INTERNOS,
-        help="Numero de pliegues internos (solo con --anidado).",
+        default=None,
+        help="Numero de pliegues internos (requiere --anidado).",
     )
     args = parser.parse_args(argv)
+    if args.pliegues_internos is not None and not args.anidado:
+        parser.error("--pliegues-internos solo se puede usar con --anidado")
     if args.config is not None and not args.config.is_file():
         parser.error(f"No existe el archivo de configuracion: {args.config}")
+    pliegues_internos = (
+        N_SPLITS_INTERNOS if args.pliegues_internos is None else args.pliegues_internos
+    )
     try:
         config = cargar_config(args.config)
         df = pd.read_csv(config.data_path)
@@ -325,7 +343,7 @@ def main(argv: list[str] | None = None) -> int:
                 df,
                 semilla=config.random_seed,
                 n_splits=args.n_splits,
-                n_splits_internos=args.pliegues_internos,
+                n_splits_internos=pliegues_internos,
             )
         else:
             resultado = validar_cruzado(df, semilla=config.random_seed, n_splits=args.n_splits)

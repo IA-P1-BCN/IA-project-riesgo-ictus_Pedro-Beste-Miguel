@@ -48,6 +48,12 @@ anidada).
   fuera de pliegue se elige el umbral, que se aplica a la validación externa; esas filas no participaron en
   elegirlo. El modelo de cada pliegue externo es el mismo, así que el AUC coincide y solo cambian el umbral y las
   métricas que dependen de él.
+- **Limitación de calibración (anidada)**: el umbral se elige con modelos internos entrenados con
+  `(n_splits_internos - 1) / n_splits_internos` del train externo, mientras que el modelo evaluado se ajusta con
+  todo el train externo. Las probabilidades pueden desplazarse con el tamaño de entrenamiento, así que el umbral
+  no está exactamente calibrado para el modelo externo. Es una limitación conocida de la CV anidada, no un error:
+  elimina el sesgo optimista de elegir el umbral en las mismas filas, pero no garantiza la calibración. No se
+  corrige con más pliegues internos; el umbral final se elige y congela en #22.
 - **Salida**: umbral, recall, precisión, F1 y AUC-ROC por pliegue, y media ± desviación típica (muestral) entre
   pliegues.
 - **Lectura**: el AUC-ROC mide la estabilidad de la ordenación; la dispersión del umbral y del recall mide cuánto

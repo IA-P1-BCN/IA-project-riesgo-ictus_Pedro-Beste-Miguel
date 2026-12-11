@@ -164,6 +164,13 @@ Lectura:
   elige el umbral, no en datos nuevos. Con ~40 positivos por pliegue, la precisión fuera de muestra es inestable.
 - **El AUC no cambia** (0,837, idéntico pliegue a pliegue), como debe ser: el modelo es el mismo y el umbral no
   afecta a la ordenación.
+- **Limitación de calibración.** El umbral de cada pliegue externo se elige con predicciones fuera de pliegue de
+  modelos internos entrenados con ~2/3 del train externo, pero el modelo que se evalúa se entrena con todo el
+  train externo. Al cambiar el tamaño de entrenamiento, las probabilidades pueden desplazarse y el umbral no queda
+  exactamente calibrado para ese modelo. Es una limitación conocida de la CV anidada, no un error: evita el sesgo
+  optimista de elegir el umbral en las mismas filas, pero no garantiza la calibración ni sustituye la validación
+  propia del modelo final. No se corrige aumentando los pliegues internos; el umbral del paquete lo elige y congela
+  #22 con su propia validación.
 - Esta es la estimación que hay que usar para valorar el **procedimiento** (ajustar el modelo y elegir el umbral),
   no la de la tabla anterior. Sigue sin sustituir la evaluación única en test.
 

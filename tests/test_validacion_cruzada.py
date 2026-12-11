@@ -135,8 +135,10 @@ def test_anidado_solo_cambia_el_umbral_respecto_a_la_cv_simple():
     simple = vc.validar_cruzado(df, semilla=42, n_splits=3)
     anidado = vc.validar_cruzado_anidado(df, semilla=42, n_splits=3, n_splits_internos=2)
 
-    # El modelo de cada pliegue externo es el mismo; solo cambia de dónde sale
-    # el umbral. La AUC no depende del umbral, así que debe coincidir.
+    # Ambos usan el mismo StratifiedKFold externo (n_splits y semilla), así que
+    # los pliegues y el modelo externo son idénticos. La AUC solo depende del
+    # ranking, no del umbral; si cambiara la partición externa, esta igualdad
+    # dejaría de ser un invariante.
     assert [pliegue["auc_roc"] for pliegue in anidado["pliegues"]] == [
         pliegue["auc_roc"] for pliegue in simple["pliegues"]
     ]
@@ -216,6 +218,14 @@ def test_anidado_rechaza_desarrollo_insuficiente_para_los_pliegues_internos():
     # pero cada train externo deja menos de tres para los internos.
     with pytest.raises(ValueError, match="n_splits_internos"):
         vc.validar_cruzado_anidado(df, semilla=42, n_splits=3, n_splits_internos=3)
+
+
+def test_cli_rechaza_pliegues_internos_sin_anidado(capsys):
+    with pytest.raises(SystemExit) as error:
+        vc.main(["--pliegues-internos", "2"])
+
+    assert error.value.code == 2
+    assert "--pliegues-internos solo se puede usar con --anidado" in capsys.readouterr().err
 
 
 def test_cli_anidado_imprime_la_cabecera_correspondiente(tmp_path, monkeypatch, capsys):

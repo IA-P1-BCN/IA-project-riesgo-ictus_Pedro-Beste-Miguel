@@ -107,3 +107,33 @@ métricas en validación con el umbral inicial de 0,5 y adjunta el paquete a la
 ejecución. La selección del umbral definitivo y la evaluación en test se hacen
 en las tareas correspondientes. Cada candidato se guarda como artefacto de su
 ejecución, sin sobrescribir el paquete final de `modelos/`.
+
+### Los cinco candidatos (E-09)
+
+Los cinco candidatos se ejecutan con el mismo `.env` y la misma semilla (`RANDOM_SEED` de `.env`; `42` en
+`.env.example`) para que la comparación sea válida. El split es el de `src/train.py` (65 / 15 / 20 %,
+estratificado). Cada run registra parámetros, métricas de validación y el artefacto `modelo/paquete.zip`; el test
+no se toca.
+
+Comandos, desde la raíz del repositorio:
+
+```bash
+python -m src.train --modelo baseline --config .env
+python -m src.train --modelo keras --config .env
+python -m src.train --modelo src.experimentos:red_pequena --config .env
+python -m src.train --modelo src.experimentos:red_regularizada --config .env
+python -m src.train --modelo src.experimentos:red_sin_pesos --config .env
+```
+
+| Candidato | Fábrica / parámetros | Recall | Precisión | F1 | AUC-ROC |
+|---|---|---|---|---|---|
+| `baseline` | `RegresionLogisticaRiesgo`, `class_weight='balanced'`, `max_iter=1000` | — | — | — | — |
+| `keras` | `RedDensa(hidden_units=(64, 32))`, dropout 0,3, L2 1e-4 | — | — | — | — |
+| `red_pequena` | `RedDensa(hidden_units=(32,))` | — | — | — | — |
+| `red_regularizada` | `RedDensa(dropout=0,5, l2=1e-3)` | — | — | — | — |
+| `red_sin_pesos` | `RedDensa(class_weight=None)` | — | — | — | — |
+
+Las métricas de la tabla son las de **validación con el umbral elegido** (`*_umbral_elegido`), las que usa la
+regla del README y la #22. Las métricas con umbral fijo 0,5 quedan en el run de MLflow y en la tabla de referencia
+del [README](../README.md#experimentos-cinco-candidatos-e-09). Los `run_id` son locales (`mlflow.db` no se
+versiona); los comandos y la semilla permiten reproducir cada run. No se elige ganador aquí: la decisión es de #22.

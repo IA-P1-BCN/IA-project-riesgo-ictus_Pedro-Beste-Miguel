@@ -99,7 +99,7 @@ de `INSTRUCCIONES.md` (1 a 5).
 py -3.12 -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-python src/train.py                  # entrenar, registrar en MLflow y guardar el modelo final
+python -m src.train --modelo baseline --config .env                  # entrenar y registrar un candidato en MLflow
 streamlit run app/streamlit_app.py   # servir la app en local
 pytest                               # tests
 ```

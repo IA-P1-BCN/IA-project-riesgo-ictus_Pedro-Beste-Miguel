@@ -76,3 +76,15 @@ porque el modelo y el preprocesador se serializan con pickle.
 parámetros, las métricas de evaluación y el directorio del paquete. Registra el
 paquete como artefacto `modelo/paquete.zip` y devuelve el identificador de la
 ejecución. Para el trabajo local, usa `MLFLOW_TRACKING_URI=sqlite:///mlflow.db`.
+
+### Entrenamiento de candidatos
+
+`python -m src.train --modelo baseline --config .env` entrena el
+baseline. Usa `--modelo keras` para la red densa o `--modelo modulo:fabrica`
+para cargar una fábrica que recibe la semilla y devuelve un `ModeloRiesgo`.
+El comando sin `--modelo` ejecuta el informe del baseline por separado.
+El comando ajusta el preprocesador y el modelo con entrenamiento, registra las
+métricas en validación con el umbral inicial de 0,5 y adjunta el paquete a la
+ejecución. La selección del umbral definitivo y la evaluación en test se hacen
+en las tareas correspondientes. Cada candidato se guarda como artefacto de su
+ejecución, sin sobrescribir el paquete final de `modelos/`.

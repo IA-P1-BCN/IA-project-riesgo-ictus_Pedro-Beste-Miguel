@@ -48,8 +48,9 @@ specs/         requisitos y criterios de evaluación
 ## Uso
 
 ```powershell
-python src/train.py                       # entrenar, registrar en MLflow y guardar el modelo final
-python -m src.validacion_cruzada          # validación cruzada del baseline (M-02)
+python src/train.py                                   # informe del baseline
+python -m src.train --modelo baseline --config .env   # entrenar y registrar un candidato en MLflow
+python -m src.validacion_cruzada                      # validación cruzada del baseline (M-02)
 mlflow ui                                 # ver experimentos (http://127.0.0.1:5000)
 streamlit run app/streamlit_app.py        # lanzar la app en local
 pytest                                    # tests

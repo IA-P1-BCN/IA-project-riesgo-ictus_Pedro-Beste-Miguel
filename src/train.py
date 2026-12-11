@@ -1,16 +1,13 @@
-"""Train the logistic regression baseline (E-04) following ADR-001.
-
-Flow: stratified split -> preprocessing fitted on train -> training with
-``class_weight='balanced'`` -> threshold chosen on validation -> one evaluation
-on test. MLflow logging and model packaging are handled by E-09 and E-07.
-
-Run with ``python src/train.py`` or ``python -m src.train`` from the project root.
-"""
+"""Train candidates for MLflow and produce the standalone baseline report."""
 
 from __future__ import annotations
 
-import sys
+import argparse
+from collections.abc import Callable, Sequence
+from importlib import import_module
 from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
 from typing import Any
 
 # Make ``src`` importable when this file is run as a script (``python src/train.py``).
@@ -21,7 +18,7 @@ if str(ROOT) not in sys.path:
 import pandas as pd  # noqa: E402  (imports after sys.path setup)
 
 from src import datos  # noqa: E402
-from src.config import cargar_config  # noqa: E402
+from src.config import Config, cargar_config  # noqa: E402
 from src.evaluacion import (  # noqa: E402
     Metricas,
     elegir_umbral,
@@ -29,7 +26,8 @@ from src.evaluacion import (  # noqa: E402
     intervalo_bootstrap,
     intervalo_bootstrap_diferencia_recall,
 )
-from src.modelos import RegresionLogisticaRiesgo  # noqa: E402
+from src.modelos import ModeloRiesgo, RedDensa, RegresionLogisticaRiesgo  # noqa: E402
+from src.paquete import guardar_paquete, registrar_run  # noqa: E402
 from src.preprocesado import TARGET, preprocesar  # noqa: E402
 
 PROP_VAL = 0.15
@@ -127,13 +125,104 @@ def _imprimir_informe(resultado: dict[str, Any]) -> None:
     )
 
 
-def main() -> None:
+def _baseline_report(config_path: Path | None) -> None:
     """Load the configuration and the dataset, train the baseline and print the report."""
-    cfg = cargar_config()
+    cfg = cargar_config(config_path)
     df = pd.read_csv(cfg.data_path)
     resultado = entrenar_baseline(df, semilla=cfg.random_seed)
     _imprimir_informe(resultado)
 
 
+ModelFactory = Callable[[int], ModeloRiesgo]
+INITIAL_THRESHOLD = 0.5
+METRICAS_UMBRAL_ELEGIDO = ("recall", "precision", "f1", "auc_roc")
+
+
+def entrenar(config: Config, model_name: str, factory: ModelFactory) -> str:
+    """Fit on train and log validation results at the initial threshold."""
+    data = pd.read_csv(config.data_path)
+    train, validation, _reserved_test = datos.dividir(
+        data, semilla=config.random_seed, prop_val=PROP_VAL, prop_test=PROP_TEST
+    )
+    X_train, processor = preprocesar(train)
+    X_validation = processor.transformar(validation)
+
+    model = factory(config.random_seed)
+    y_train = train[TARGET].to_numpy()
+    y_validation = validation[TARGET].to_numpy()
+    if isinstance(model, RedDensa):
+        model.fit(X_train, y_train, X_val=X_validation, y_val=y_validation)
+    else:
+        model.fit(X_train, y_train)
+    probabilities = model.predict_proba(X_validation)
+    metrics = evaluar(y_validation, probabilities, umbral=INITIAL_THRESHOLD)
+    # Threshold chosen on validation with the ADR-001 minimum precision. Logged next to the
+    # fixed 0.5 run so runs can be filtered by the README rule without recomputing.
+    umbral_elegido = elegir_umbral(y_validation, probabilities, PRECISION_MINIMA)
+    metrics_elegido = evaluar(y_validation, probabilities, umbral=umbral_elegido)
+    metrics_log = {
+        **metrics,
+        **{f"{name}_umbral_elegido": metrics_elegido[name] for name in METRICAS_UMBRAL_ELEGIDO},
+    }
+    params = {
+        "modelo": model_name,
+        "semilla": config.random_seed,
+        "umbral": INITIAL_THRESHOLD,
+        "particion": "validacion",
+    }
+    if isinstance(model, RedDensa):
+        params.update({
+            "hidden_units": model.hidden_units,
+            "dropout": model.dropout,
+            "l2": model.l2,
+            "learning_rate": model.learning_rate,
+            "epochs": model.epochs,
+            "batch_size": model.batch_size,
+            "patience": model.patience,
+            "class_weight": model.class_weight,
+        })
+    with TemporaryDirectory() as directory:
+        package_dir = Path(directory)
+        guardar_paquete(package_dir, model, processor, {**params, "metricas": metrics})
+        return registrar_run(
+            config.mlflow_tracking_uri,
+            config.mlflow_experiment_name,
+            {**params, "umbral_elegido": umbral_elegido},  # chosen on validation, ADR-001
+            metrics_log,
+            package_dir,
+        )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Load an environment file and run the selected model factory."""
+    parser = argparse.ArgumentParser(description="Entrena un candidato y lo registra en MLflow.")
+    parser.add_argument("--modelo", help="baseline, keras o una fábrica como módulo:función.")
+    parser.add_argument("--config", type=Path, help="Ruta al archivo .env del experimento.")
+    args = parser.parse_args(argv)
+    if args.config is not None and not args.config.is_file():
+        parser.error(f"No existe el archivo de configuración: {args.config}")
+    try:
+        if args.modelo is None:
+            _baseline_report(args.config)
+            return 0
+        if args.modelo == "baseline":
+            factory = RegresionLogisticaRiesgo
+        elif args.modelo == "keras":
+            def factory(seed: int) -> ModeloRiesgo:
+                return RedDensa(random_seed=seed)
+        else:
+            module_name, separator, factory_name = args.modelo.partition(":")
+            if not separator or not module_name or not factory_name:
+                parser.error("--modelo debe ser baseline, keras o módulo:función.")
+            factory = getattr(import_module(module_name), factory_name)
+            if not callable(factory):
+                parser.error("--modelo debe indicar una fábrica invocable.")
+        run_id = entrenar(cargar_config(args.config), args.modelo, factory)
+    except (ImportError, AttributeError, KeyError, ValueError, OSError, NotImplementedError) as error:
+        parser.exit(1, f"No se pudo completar el entrenamiento: {error}\n")
+    print(f"Ejecución de MLflow: {run_id}")
+    return 0
+
+
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

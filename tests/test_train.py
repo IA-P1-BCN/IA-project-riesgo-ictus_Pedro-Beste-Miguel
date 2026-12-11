@@ -39,11 +39,14 @@ def test_train_logs_validation_and_preserves_final_model(tmp_path, monkeypatch):
         assert (uri, name) == ("uri", "exp")
         assert params["particion"] == "validacion"
         assert params["umbral_elegido"] == umbrales[1]
+        assert params["valido_produccion"] is False
         assert metrics["recall"] == 0.0
         assert metrics["recall_umbral_elegido"] == 0.0
         assert metrics["auc_roc_umbral_elegido"] == 0.5
         _, _, metadata = cargar_paquete(package)
         assert metadata["umbral"] == 0.5
+        assert metadata["valido_produccion"] is False
+        assert "#22" in metadata["motivo_no_valido"]
         return "run-1"
 
     monkeypatch.setattr(train, "evaluar", evaluate)

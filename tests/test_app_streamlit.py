@@ -71,6 +71,16 @@ def test_app_muestra_la_prediccion_tras_enviar_el_formulario(tmp_path, monkeypat
     assert app.metric[0].value.endswith("%")
 
 
+def test_app_avisa_de_paquete_no_validado_para_produccion(tmp_path, monkeypatch):
+    monkeypatch.setenv("MODEL_DIR", str(tmp_path))
+    _guardar_paquete_de_prueba(tmp_path)
+
+    app = AppTest.from_file(str(APP), default_timeout=60)
+    app.run()
+    assert not app.exception
+    assert any("no validado para producción" in aviso.value for aviso in app.warning)
+
+
 def test_app_avisa_si_no_hay_paquete(tmp_path, monkeypatch):
     monkeypatch.setenv("MODEL_DIR", str(tmp_path))
 

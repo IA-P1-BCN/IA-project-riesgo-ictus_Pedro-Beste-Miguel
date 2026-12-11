@@ -48,11 +48,12 @@ def variables_de_entorno(monkeypatch):
         monkeypatch.setenv(nombre, valor)
 
 
-def _guardar_paquete_de_prueba(directorio: Path) -> None:
+def _guardar_paquete_de_prueba(directorio: Path, extra: dict | None = None) -> None:
     df = generar_df_sintetico(n=300, prop_positivos=0.2)
     X, preprocesador = preprocesar(df)
     modelo = LogisticRegression(max_iter=500, class_weight="balanced").fit(X, df[TARGET])
-    guardar_paquete(directorio, modelo, preprocesador, {"umbral": 0.35, "modelo": "logistica"})
+    config = {"umbral": 0.35, "modelo": "logistica", **(extra or {})}
+    guardar_paquete(directorio, modelo, preprocesador, config)
 
 
 def test_app_muestra_la_prediccion_tras_enviar_el_formulario(tmp_path, monkeypatch):
@@ -71,14 +72,27 @@ def test_app_muestra_la_prediccion_tras_enviar_el_formulario(tmp_path, monkeypat
     assert app.metric[0].value.endswith("%")
 
 
-def test_app_avisa_de_paquete_no_validado_para_produccion(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("extra", "debe_avisar"),
+    [
+        ({"valido_produccion": True}, False),
+        ({"valido_produccion": False, "motivo_no_valido": "Motivo de prueba"}, True),
+        ({}, True),  # paquete antiguo sin el campo
+    ],
+    ids=["valido", "no_valido", "campo_ausente"],
+)
+def test_app_avisa_segun_validez_del_paquete(tmp_path, monkeypatch, extra, debe_avisar):
     monkeypatch.setenv("MODEL_DIR", str(tmp_path))
-    _guardar_paquete_de_prueba(tmp_path)
+    _guardar_paquete_de_prueba(tmp_path, extra)
 
     app = AppTest.from_file(str(APP), default_timeout=60)
     app.run()
     assert not app.exception
-    assert any("no validado para producción" in aviso.value for aviso in app.warning)
+    avisos = [aviso.value for aviso in app.warning]
+    hay_aviso = any("no validado para producción" in aviso for aviso in avisos)
+    assert hay_aviso is debe_avisar
+    if "motivo_no_valido" in extra:
+        assert any("Motivo de prueba" in aviso for aviso in avisos)
 
 
 def test_app_avisa_si_no_hay_paquete(tmp_path, monkeypatch):

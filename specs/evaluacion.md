@@ -19,14 +19,16 @@ La accuracy se reporta solo como referencia; no se usa para decidir.
 - Preprocesado (imputación, escalado, codificación) ajustado solo con train.
 - Sobremuestreo, si se usa, solo dentro del conjunto de entrenamiento.
 
-## Regla de elección del modelo (a completar en README)
+## Regla de elección del modelo (en README)
 
-Propuesta, pendiente de validar con el equipo:
+El texto para el equipo está en el [README](../README.md#regla-de-elección-del-modelo). Se aplica solo con
+validación, antes de mirar el test:
 
-1. Filtrar experimentos con **precisión de validación >= X %** (umbral mínimo a acordar).
+1. Filtrar experimentos con **precisión de validación >= 20 %** ([ADR-001](adr-001-tratamiento-desbalance.md)).
 2. Entre los que pasan, elegir el de **mayor recall de validación**.
-3. Desempate: mayor AUC-ROC de validación.
-4. Umbral de decisión elegido en validación para maximizar recall con la precisión mínima acordada.
+3. Desempate: mayor AUC-ROC de validación; si persiste, el modelo más simple.
+4. Umbral de decisión elegido en validación para maximizar recall con la precisión mínima del 20 %.
+5. Evaluar el modelo y el umbral elegidos **una sola vez** en test, sin cambiarlos después.
 
 ## Control de overfitting
 
@@ -35,7 +37,18 @@ Propuesta, pendiente de validar con el equipo:
 
 ## Preguntas abiertas
 
-1. ¿Precisión mínima aceptable para la regla de elección (X %)?
-2. ¿Se usa `class_weight`, sobremuestreo (SMOTE) o solo ajuste de umbral? (Puede combinarse.)
-3. ¿Despliegue en Render: se hace de verdad o queda preparado? (Pendiente.)
-4. El CSV tiene 4981 filas; el dataset de Kaggle tiene 5110. ¿Es la versión correcta?
+1. ¿Despliegue en Render: se hace de verdad o queda preparado? (Pendiente.)
+2. El CSV tiene 4981 filas; el dataset de Kaggle tiene 5110. ¿Es la versión correcta?
+
+## Registro y paquete de cada ejecución
+
+`guardar_paquete` reúne el modelo, el preprocesador ajustado y la configuración
+JSON en `paquete.zip`. La escritura sustituye el paquete anterior solo cuando
+el nuevo archivo está completo. `cargar_paquete` devuelve esos tres componentes.
+Carga únicamente paquetes procedentes del equipo o de una fuente de confianza,
+porque el modelo y el preprocesador se serializan con pickle.
+
+`registrar_run` recibe la URI de seguimiento, el nombre del experimento, los
+parámetros, las métricas de evaluación y el directorio del paquete. Registra el
+paquete como artefacto `modelo/paquete.zip` y devuelve el identificador de la
+ejecución. Para el trabajo local, usa `MLFLOW_TRACKING_URI=sqlite:///mlflow.db`.

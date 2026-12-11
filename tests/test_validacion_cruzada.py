@@ -97,3 +97,151 @@ def test_constantes_coinciden_con_train():
         train.PROP_TEST,
         train.PRECISION_MINIMA,
     )
+
+
+def test_anidado_devuelve_un_resultado_por_pliegue_externo():
+    resultado = vc.validar_cruzado_anidado(_df(), semilla=42, n_splits=3, n_splits_internos=2)
+
+    assert resultado["n_splits"] == 3
+    assert resultado["n_splits_internos"] == 2
+    assert len(resultado["pliegues"]) == 3
+    for pliegue in resultado["pliegues"]:
+        assert pliegue["n_train"] > 0
+        assert pliegue["n_val"] > 0
+        assert pliegue["positivos"] > 0
+        assert 0 <= pliegue["umbral"] <= 1
+        assert {"recall", "precision", "f1", "auc_roc", "tn", "fp", "fn", "tp"} <= pliegue.keys()
+
+    assert set(resultado["resumen"]) == set(vc.RESUMEN_CLAVES)
+    for resumen in resultado["resumen"].values():
+        assert resumen["desviacion"] >= 0
+        assert np.isfinite(resumen["media"])
+
+
+def test_anidado_usa_el_mismo_desarrollo_que_la_cv_simple():
+    df = _df()
+    simple = vc.validar_cruzado(df, semilla=42, n_splits=3)
+    anidado = vc.validar_cruzado_anidado(df, semilla=42, n_splits=3, n_splits_internos=2)
+
+    assert anidado["filas_desarrollo"] == simple["filas_desarrollo"]
+    assert anidado["positivos_desarrollo"] == simple["positivos_desarrollo"]
+    assert [pliegue["n_val"] for pliegue in anidado["pliegues"]] == [
+        pliegue["n_val"] for pliegue in simple["pliegues"]
+    ]
+
+
+def test_anidado_solo_cambia_el_umbral_respecto_a_la_cv_simple():
+    df = _df()
+    simple = vc.validar_cruzado(df, semilla=42, n_splits=3)
+    anidado = vc.validar_cruzado_anidado(df, semilla=42, n_splits=3, n_splits_internos=2)
+
+    # El modelo de cada pliegue externo es el mismo; solo cambia de dónde sale
+    # el umbral. La AUC no depende del umbral, así que debe coincidir.
+    assert [pliegue["auc_roc"] for pliegue in anidado["pliegues"]] == [
+        pliegue["auc_roc"] for pliegue in simple["pliegues"]
+    ]
+
+
+def test_anidado_es_reproducible_con_la_misma_semilla():
+    primero = vc.validar_cruzado_anidado(_df(), semilla=7, n_splits=3, n_splits_internos=2)
+    segundo = vc.validar_cruzado_anidado(_df(), semilla=7, n_splits=3, n_splits_internos=2)
+
+    assert [pliegue["umbral"] for pliegue in primero["pliegues"]] == [
+        pliegue["umbral"] for pliegue in segundo["pliegues"]
+    ]
+
+
+def test_anidado_ajusta_un_preprocesador_por_pliegue_interno_y_externo(monkeypatch):
+    llamadas: list[int] = []
+    original = vc.preprocesar
+
+    def espia(df, preprocesador=None):
+        llamadas.append(len(df))
+        return original(df, preprocesador)
+
+    monkeypatch.setattr(vc, "preprocesar", espia)
+    resultado = vc.validar_cruzado_anidado(_df(), semilla=42, n_splits=3, n_splits_internos=2)
+
+    # Dos ajustes internos y uno externo por cada pliegue externo.
+    assert len(llamadas) == 3 * (2 + 1)
+    # Ningún ajuste ve el desarrollo completo ni el pliegue externo de evaluación.
+    assert all(filas < resultado["filas_desarrollo"] for filas in llamadas)
+
+
+def test_anidado_elige_el_umbral_con_predicciones_fuera_de_pliegue(monkeypatch):
+    tamanos: list[tuple[int, int]] = []
+    original = vc.elegir_umbral
+
+    def espia(y_true, y_prob, precision_minima):
+        tamanos.append((len(y_true), len(y_prob)))
+        return original(y_true, y_prob, precision_minima)
+
+    monkeypatch.setattr(vc, "elegir_umbral", espia)
+    resultado = vc.validar_cruzado_anidado(_df(), semilla=42, n_splits=3, n_splits_internos=3)
+
+    # Las predicciones fuera de pliegue cubren todo el train externo, no solo
+    # las filas de validación externa donde luego se evalúa el umbral.
+    assert len(tamanos) == 3
+    for (n_true, n_prob), pliegue in zip(tamanos, resultado["pliegues"]):
+        assert n_true == n_prob == pliegue["n_train"]
+
+
+def test_anidado_evalua_el_pliegue_externo_con_el_umbral_interno(monkeypatch):
+    monkeypatch.setattr(vc, "elegir_umbral", lambda *args, **kwargs: 0.37)
+    umbrales: list[float] = []
+    original = vc.evaluar
+
+    def espia(y_true, y_prob, umbral):
+        umbrales.append(umbral)
+        return original(y_true, y_prob, umbral)
+
+    monkeypatch.setattr(vc, "evaluar", espia)
+    resultado = vc.validar_cruzado_anidado(_df(), semilla=42, n_splits=3, n_splits_internos=2)
+
+    assert umbrales == [0.37, 0.37, 0.37]
+    assert [pliegue["umbral"] for pliegue in resultado["pliegues"]] == [0.37, 0.37, 0.37]
+
+
+def test_anidado_rechaza_menos_de_dos_pliegues_internos():
+    with pytest.raises(ValueError, match="n_splits_internos"):
+        vc.validar_cruzado_anidado(_df(), semilla=42, n_splits=3, n_splits_internos=1)
+
+
+def test_anidado_rechaza_desarrollo_insuficiente_para_los_pliegues_internos():
+    df = generar_df_sintetico(n=100, prop_positivos=0.2, semilla=3)
+    df["stroke"] = 0
+    df.loc[df.index[:4], "stroke"] = 1
+
+    # El desarrollo conserva tres positivos: da para tres pliegues externos,
+    # pero cada train externo deja menos de tres para los internos.
+    with pytest.raises(ValueError, match="n_splits_internos"):
+        vc.validar_cruzado_anidado(df, semilla=42, n_splits=3, n_splits_internos=3)
+
+
+def test_cli_anidado_imprime_la_cabecera_correspondiente(tmp_path, monkeypatch, capsys):
+    data_path = tmp_path / "stroke.csv"
+    _df(n=200).to_csv(data_path, index=False)
+    env_path = tmp_path / "review.env"
+    variables = {
+        "DATA_PATH": data_path,
+        "MODEL_DIR": tmp_path / "modelos",
+        "DATABASE_PATH": tmp_path / "app.db",
+        "MLFLOW_TRACKING_URI": f"sqlite:///{tmp_path / 'tracking.db'}",
+        "MLFLOW_EXPERIMENT_NAME": "review",
+        "RANDOM_SEED": 42,
+    }
+    for key in variables:
+        monkeypatch.delenv(key, raising=False)
+    env_path.write_text("".join(f"{key}={value}\n" for key, value in variables.items()))
+    try:
+        codigo = vc.main(
+            ["--config", str(env_path), "--anidado", "--n-splits", "3", "--pliegues-internos", "2"]
+        )
+    finally:
+        for key in variables:
+            monkeypatch.delenv(key, raising=False)
+
+    assert codigo == 0
+    salida = capsys.readouterr().out
+    assert "Validacion cruzada anidada del baseline: 3 pliegues externos y 2 internos" in salida
+

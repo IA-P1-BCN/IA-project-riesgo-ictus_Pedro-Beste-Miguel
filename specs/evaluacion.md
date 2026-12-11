@@ -33,7 +33,8 @@ validación, antes de mirar el test:
 ## Validación cruzada (M-02)
 
 Se aplica al baseline (regresión logística) para medir cuánto dependen el umbral y las métricas de la partición.
-Implementación: `src/validacion_cruzada.py` (`python -m src.validacion_cruzada`).
+Implementación: `src/validacion_cruzada.py` (`python -m src.validacion_cruzada`; `--anidado` para la variante
+anidada).
 
 - **Datos**: solo el conjunto de desarrollo (train + validación, split 65 / 15 / 20). El **test no participa**; se
   sigue reservando para la evaluación única del modelo final.
@@ -42,6 +43,11 @@ Implementación: `src/validacion_cruzada.py` (`python -m src.validacion_cruzada`
   aplica a su validación.
 - **Umbral**: se elige en la validación de cada pliegue con la misma regla y precisión mínima del 20 % que el
   modelo final. Sus métricas usan ese umbral, así que son **optimistas**; no sustituyen la evaluación en test.
+- **Variante anidada**: para estimar el procedimiento sin ese optimismo, dentro de cada pliegue externo se hace una
+  validación cruzada interna (3 pliegues por defecto, `--pliegues-internos`) sobre su train. Con las predicciones
+  fuera de pliegue se elige el umbral, que se aplica a la validación externa; esas filas no participaron en
+  elegirlo. El modelo de cada pliegue externo es el mismo, así que el AUC coincide y solo cambian el umbral y las
+  métricas que dependen de él.
 - **Salida**: umbral, recall, precisión, F1 y AUC-ROC por pliegue, y media ± desviación típica (muestral) entre
   pliegues.
 - **Lectura**: el AUC-ROC mide la estabilidad de la ordenación; la dispersión del umbral y del recall mide cuánto
@@ -53,11 +59,18 @@ F1 0,284 ± 0,025, AUC-ROC 0,837 ± 0,013. El AUC es estable y la precisión se 
 recall (0,33-0,60) varían porque cada pliegue tiene solo ~40 positivos. Detalle en el
 [README](../README.md#validación-cruzada-del-baseline-m-02).
 
+Resultados de la variante anidada (semilla 42, 3 pliegues internos): umbral 0,802 ± 0,027, recall 0,384 ± 0,093,
+precisión 0,231 ± 0,064, F1 0,279 ± 0,052, AUC-ROC 0,837 ± 0,013. El umbral más alto y el recall menor cuantifican
+el optimismo de elegir el umbral en la misma validación. La precisión media sube, pero queda por debajo del 20 % en
+2 de los 5 pliegues: la regla solo garantiza el umbral en los datos con los que se elige, no en datos nuevos. Esta
+es la estimación que debe usarse para valorar el procedimiento; ninguna de las dos sustituye la evaluación en test.
+
 ## Control de overfitting
 
 - Diferencia train vs. test en recall y F1. Si supera **5 puntos**, documentar y explicar.
 - Curvas de pérdida train/validación guardadas como artefacto en MLflow.
-- La validación cruzada (M-02) aporta la dispersión entre particiones, no una estimación final libre de sesgo.
+- La validación cruzada (M-02) aporta la dispersión entre particiones; su variante anidada estima el procedimiento
+  completo sin el sesgo de elegir el umbral en la misma validación, pero ninguna sustituye la evaluación única en test.
 
 ## Preguntas abiertas
 

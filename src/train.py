@@ -136,6 +136,10 @@ def _baseline_report(config_path: Path | None) -> None:
 ModelFactory = Callable[[int], ModeloRiesgo]
 INITIAL_THRESHOLD = 0.5
 METRICAS_UMBRAL_ELEGIDO = ("recall", "precision", "f1", "auc_roc")
+# Packages keep the fixed 0.5 threshold until #22 chooses and freezes it under ADR-001, so
+# they are flagged as not valid for production. The app shows this flag to the user.
+VALIDO_PRODUCCION = False
+MOTIVO_NO_VALIDO = "Umbral fijo de 0,5 sin elegir ni congelar según ADR-001. Pendiente de #22."
 
 
 def entrenar(config: Config, model_name: str, factory: ModelFactory) -> str:
@@ -169,6 +173,8 @@ def entrenar(config: Config, model_name: str, factory: ModelFactory) -> str:
         "semilla": config.random_seed,
         "umbral": INITIAL_THRESHOLD,
         "particion": "validacion",
+        "valido_produccion": VALIDO_PRODUCCION,
+        "motivo_no_valido": MOTIVO_NO_VALIDO,
     }
     if isinstance(model, RedDensa):
         params.update({
@@ -183,7 +189,12 @@ def entrenar(config: Config, model_name: str, factory: ModelFactory) -> str:
         })
     with TemporaryDirectory() as directory:
         package_dir = Path(directory)
-        guardar_paquete(package_dir, model, processor, {**params, "metricas": metrics})
+        guardar_paquete(
+            package_dir,
+            model,
+            processor,
+            {**params, "metricas": metrics, "motivo_no_valido": MOTIVO_NO_VALIDO},
+        )
         return registrar_run(
             config.mlflow_tracking_uri,
             config.mlflow_experiment_name,

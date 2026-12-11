@@ -2,7 +2,8 @@ name: Dailies
 
 # GitHub Actions usa UTC y los cron de GitHub pueden retrasarse u omitirse.
 # Se ejecuta cada hora; scripts/dailies.py comprueba la hora de Madrid y decide:
-# de 9:00 a 19:59 crea el daily, de 20:00 a 23:59 lo cierra. Es idempotente.
+# de 9:00 a 19:59 crea el daily, de 20:00 a 23:59 lo cierra y de 0:00 a 8:59 cierra el del
+# día anterior. Es idempotente.
 on:
   schedule:
     - cron: "0 * * * *"

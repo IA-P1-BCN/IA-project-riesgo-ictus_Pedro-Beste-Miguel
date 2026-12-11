@@ -135,6 +135,7 @@ def _baseline_report(config_path: Path | None) -> None:
 
 ModelFactory = Callable[[int], ModeloRiesgo]
 INITIAL_THRESHOLD = 0.5
+METRICAS_UMBRAL_ELEGIDO = ("recall", "precision", "f1", "auc_roc")
 
 
 def entrenar(config: Config, model_name: str, factory: ModelFactory) -> str:
@@ -155,6 +156,14 @@ def entrenar(config: Config, model_name: str, factory: ModelFactory) -> str:
         model.fit(X_train, y_train)
     probabilities = model.predict_proba(X_validation)
     metrics = evaluar(y_validation, probabilities, umbral=INITIAL_THRESHOLD)
+    # Threshold chosen on validation with the ADR-001 minimum precision. Logged next to the
+    # fixed 0.5 run so runs can be filtered by the README rule without recomputing.
+    umbral_elegido = elegir_umbral(y_validation, probabilities, PRECISION_MINIMA)
+    metrics_elegido = evaluar(y_validation, probabilities, umbral=umbral_elegido)
+    metrics_log = {
+        **metrics,
+        **{f"{name}_umbral_elegido": metrics_elegido[name] for name in METRICAS_UMBRAL_ELEGIDO},
+    }
     params = {
         "modelo": model_name,
         "semilla": config.random_seed,
@@ -178,8 +187,8 @@ def entrenar(config: Config, model_name: str, factory: ModelFactory) -> str:
         return registrar_run(
             config.mlflow_tracking_uri,
             config.mlflow_experiment_name,
-            params,
-            metrics,
+            {**params, "umbral_elegido": umbral_elegido},  # chosen on validation, ADR-001
+            metrics_log,
             package_dir,
         )
 

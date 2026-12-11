@@ -28,15 +28,20 @@ def test_train_logs_validation_and_preserves_final_model(tmp_path, monkeypatch):
     generar_df_sintetico(n=100, prop_positivos=0.2).to_csv(data_path, index=False)
     config = Config(data_path, tmp_path / "final", tmp_path / "app.db", "uri", "exp", 42)
 
+    umbrales = []
+
     def evaluate(y, probabilities, umbral):
         assert len(y) == len(probabilities) == 15
-        assert umbral == 0.5
-        return {"recall": 0.0}
+        umbrales.append(umbral)
+        return {"recall": 0.0, "precision": 0.0, "f1": 0.0, "auc_roc": 0.5}
 
     def log_run(uri, name, params, metrics, package):
         assert (uri, name) == ("uri", "exp")
         assert params["particion"] == "validacion"
-        assert metrics == {"recall": 0.0}
+        assert params["umbral_elegido"] == umbrales[1]
+        assert metrics["recall"] == 0.0
+        assert metrics["recall_umbral_elegido"] == 0.0
+        assert metrics["auc_roc_umbral_elegido"] == 0.5
         _, _, metadata = cargar_paquete(package)
         assert metadata["umbral"] == 0.5
         return "run-1"

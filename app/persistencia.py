@@ -17,8 +17,10 @@ def guardar_prediccion(
 ) -> int:
     """Save one prediction and return its row ID.
 
-    The caller passes the configured database path, JSON-compatible inputs,
-    the binary prediction, and the estimated probability of class 1.
+    Pass the configured database path, binary prediction and probability of
+    class 1. Input values must be native JSON-compatible Python types.
+    Convert NumPy scalars to native values and use None for blank fields.
+    NaN and infinity are rejected.
     """
     payload = json.dumps(dict(entrada), ensure_ascii=False, allow_nan=False)
     database_path.parent.mkdir(parents=True, exist_ok=True)

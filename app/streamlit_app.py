@@ -114,6 +114,11 @@ def main() -> None:
         st.stop()
 
     umbral = float(empaquetado.get("umbral", 0.5))
+    if not empaquetado.get("valido_produccion", False):
+        st.warning(
+            "Modelo no validado para producción. "
+            f"{empaquetado.get('motivo_no_valido', 'Sin trazabilidad de validación.')}"
+        )
 
     datos = _preguntar_paciente()
     if not datos:

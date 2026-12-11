@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from contextlib import closing
 from dataclasses import fields
+import json
 from pathlib import Path
+import sqlite3
 
 import pytest
 from sklearn.linear_model import LogisticRegression
@@ -33,7 +36,7 @@ def _variables_de_ejemplo() -> dict[str, str]:
 
 
 @pytest.fixture(autouse=True)
-def variables_de_entorno(monkeypatch):
+def variables_de_entorno(monkeypatch, tmp_path):
     """Define every variable that ``cargar_config`` needs.
 
     Values come from ``.env.example``, so the tests work on a clean checkout
@@ -46,6 +49,7 @@ def variables_de_entorno(monkeypatch):
     assert not faltan, f"Faltan variables en .env.example: {sorted(faltan)}"
     for nombre, valor in variables.items():
         monkeypatch.setenv(nombre, valor)
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "predicciones.db"))
 
 
 def _guardar_paquete_de_prueba(directorio: Path) -> None:
@@ -63,12 +67,25 @@ def test_app_muestra_la_prediccion_tras_enviar_el_formulario(tmp_path, monkeypat
     app.run()
     assert not app.exception
     assert app.title[0].value == "Estimación de riesgo de ictus"
+    db = tmp_path / "predicciones.db"
+    assert not db.exists()
 
     app.button[0].click().run()
     assert not app.exception
     assert app.error == []
     assert app.metric[0].label == "Probabilidad de ictus"
     assert app.metric[0].value.endswith("%")
+
+    app.run()
+    with closing(sqlite3.connect(db)) as connection:
+        (row,) = connection.execute(
+            "SELECT entrada_json, prediccion, probabilidad FROM predicciones"
+        ).fetchall()
+
+    inputs, predicted, probability = row
+    assert json.loads(inputs)["bmi"] == 28.0
+    assert predicted == int(probability >= 0.35)
+    assert app.exception == []
 
 
 def test_app_avisa_si_no_hay_paquete(tmp_path, monkeypatch):

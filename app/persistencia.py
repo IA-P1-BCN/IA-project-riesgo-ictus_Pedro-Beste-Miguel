@@ -41,4 +41,7 @@ def guardar_prediccion(
             "INSERT INTO predicciones (entrada_json, prediccion, probabilidad) VALUES (?, ?, ?)",
             (payload, prediccion, probabilidad),
         )
-        return cursor.lastrowid
+        row_id = cursor.lastrowid
+        if row_id is None:
+            raise RuntimeError("SQLite did not return a prediction row ID.")
+        return row_id

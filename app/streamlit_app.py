@@ -11,6 +11,7 @@ the threshold stored in the package.
 
 from __future__ import annotations
 
+import sqlite3
 import sys
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from app.persistencia import guardar_prediccion  # noqa: E402
 from app.validacion import (  # noqa: E402  (import after sys.path setup)
     GENDER,
     RESIDENCE_TYPE,
@@ -130,10 +132,16 @@ def main() -> None:
         probabilidad_positiva(modelo.predict_proba(preprocesador.transformar(paciente)))[0]
     )
 
+    prediccion = int(probabilidad >= umbral)
+    try:
+        guardar_prediccion(config.database_path, datos, prediccion, probabilidad)
+    except (OSError, sqlite3.Error):
+        st.warning("No se pudo guardar la predicción en la base de datos local.")
+
     st.metric("Probabilidad de ictus", f"{probabilidad:.1%}")
     st.progress(min(max(probabilidad, 0.0), 1.0))
 
-    if probabilidad >= umbral:
+    if prediccion:
         st.warning(
             f"Por encima del umbral de decisión ({umbral:.2f}): se recomienda "
             "valoración médica."

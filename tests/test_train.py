@@ -15,11 +15,11 @@ from tests.datos_sinteticos import generar_df_sintetico
 
 class ExampleModel:
     def fit(self, X, y):
-        assert len(X) == len(y) == 60
+        assert len(X) == len(y) == 65
         return self
 
     def predict_proba(self, X):
-        assert len(X) == 20
+        assert len(X) == 15
         return np.full(len(X), 0.4)
 
 
@@ -29,7 +29,7 @@ def test_train_logs_validation_and_preserves_final_model(tmp_path, monkeypatch):
     config = Config(data_path, tmp_path / "final", tmp_path / "app.db", "uri", "exp", 42)
 
     def evaluate(y, probabilities, umbral):
-        assert len(y) == len(probabilities) == 20
+        assert len(y) == len(probabilities) == 15
         assert umbral == 0.5
         return {"recall": 0.0}
 
@@ -83,7 +83,7 @@ def test_cli_creates_a_validation_run(tmp_path, monkeypatch, capsys, model_name)
     assert run.info.status == "FINISHED"
     assert run.data.params["particion"] == "validacion"
     assert {"recall", "precision", "f1", "auc_roc"} <= run.data.metrics.keys()
-    assert sum(run.data.metrics[key] for key in ("tn", "fp", "fn", "tp")) == 20
+    assert sum(run.data.metrics[key] for key in ("tn", "fp", "fn", "tp")) == 15
     assert [artifact.path for artifact in client.list_artifacts(run.info.run_id, "modelo")] == [
         "modelo/paquete.zip"
     ]

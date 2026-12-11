@@ -140,7 +140,9 @@ INITIAL_THRESHOLD = 0.5
 def entrenar(config: Config, model_name: str, factory: ModelFactory) -> str:
     """Fit on train and log validation results at the initial threshold."""
     data = pd.read_csv(config.data_path)
-    train, validation, _reserved_test = datos.dividir(data, semilla=config.random_seed)
+    train, validation, _reserved_test = datos.dividir(
+        data, semilla=config.random_seed, prop_val=PROP_VAL, prop_test=PROP_TEST
+    )
     X_train, processor = preprocesar(train)
     X_validation = processor.transformar(validation)
 

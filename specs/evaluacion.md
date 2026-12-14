@@ -164,3 +164,11 @@ python -m src.tuning --config .env --trials 20 --n-splits 3 --estudio m03-optuna
 
 El candidato ajustado se compara con los cinco candidatos bajo la misma regla del README. Detalle y resultados en
 [README](../README.md#ajuste-de-hiperparámetros-m-03).
+
+### Selección del modelo y umbral (E-11, #22)
+
+Se aplica la regla de este documento a los seis candidatos, solo con métricas de validación. Ganador: `baseline`,
+con umbral congelado 0,6898 (recall de validación 0,568, precisión 0,200, AUC-ROC 0,838). La decisión, con todos los
+candidatos, está en `modelos/seleccion.json` y en la [sección del README](../README.md#decisión-de-selección-y-umbral-congelado-e-11-22).
+La precisión del ganador está justo en el mínimo del 20 %. El paquete se registra con `valido_produccion=False`
+hasta la evaluación única en test (#25).

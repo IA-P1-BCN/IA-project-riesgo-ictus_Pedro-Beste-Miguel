@@ -318,6 +318,35 @@ hiperparámetros, y el cambio se documenta antes de volver a mirar validación. 
 alternativas descartadas están en [ADR-001](specs/adr-001-tratamiento-desbalance.md); el detalle de métricas y del
 protocolo de datos, en [`specs/evaluacion.md`](specs/evaluacion.md).
 
+### Decisión de selección y umbral congelado (E-11, #22)
+
+Se aplica la regla anterior, de forma literal, a los seis candidatos. Las métricas son las de validación con el
+umbral elegido en validación (sin redondear), leídas de MLflow. Lo calcula `python -m src.seleccion --config .env`,
+que guarda la decisión en `modelos/seleccion.json`.
+
+| Candidato | Recall | Precisión | AUC-ROC | Umbral | Pasa el filtro |
+|---|---|---|---|---|---|
+| `baseline` | 0,568 | 0,200 | 0,838 | 0,6898 | sí (justo en el límite) |
+| `red_ajustada` (#21) | 0,378 | 0,237 | 0,824 | 0,7615 | sí |
+| `red_pequena` | 0,432 | 0,205 | 0,826 | 0,7070 | sí |
+| `keras` | 0,405 | 0,200 | 0,807 | 0,7072 | sí (justo en el límite) |
+| `red_regularizada` | 0,405 | 0,205 | 0,828 | 0,6960 | sí |
+| `red_sin_pesos` | 0,324 | 0,203 | 0,837 | 0,1673 | sí |
+
+**Ganador: `baseline`**, con recall de validación 0,568 (el mayor de los que pasan el filtro) y umbral congelado
+**0,6898**. El paquete final está en `modelos/paquete.zip`, con `umbral` = 0,6898 en su configuración, de modo que la
+app usa ese valor.
+
+Notas sobre la decisión:
+- La precisión del baseline es exactamente 0,200, igual al mínimo. Pasa porque la regla es «≥ 20 %»; cualquier
+  variación de la muestra lo dejaría fuera. Es un límite a tener en cuenta en el informe.
+- La diferencia de recall con `red_pequena` (0,568 frente a 0,432) equivale a 21 frente a 16 positivos detectados de
+  37 en validación. Con el ruido observado en M-02, no es concluyente; la regla se aplica tal cual.
+- El paquete se registra con `valido_produccion=False`. Se pasará a `True` solo tras la evaluación única en test
+  (#25), que no se ha tocado.
+- `red_ajustada` no se puede reconstruir desde `src/seleccion.py` (falta su configuración del ajuste), así que el
+  paquete se genera solo para el ganador. Si ganara, habría que añadir ese paso.
+
 ## Tratamiento del desbalance
 
 Se usa `class_weight` en el entrenamiento y ajuste del umbral de decisión sobre validación (precisión mínima del 20 %).

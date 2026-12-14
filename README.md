@@ -38,7 +38,7 @@ Descripción de las columnas: [Stroke Prediction Dataset en Kaggle](https://www.
 ```
 data/          CSV del dataset (no versionado)
 notebooks/     EDA y exploración (01_eda_y_modelos.ipynb)
-src/           preprocesado.py (preprocesado único), train.py (entrenamiento y MLflow)
+src/           preprocesado.py (preprocesado único), train.py (entrenamiento y MLflow), tuning.py (Optuna)
 app/           streamlit_app.py (formulario de paciente y predicción)
 modelos/       modelo final, preprocesado y configuración (versionado)
 tests/         pytest (preprocesado y app)
@@ -52,7 +52,8 @@ python src/train.py                                   # informe del baseline
 python -m src.train --modelo baseline --config .env   # entrenar y registrar un candidato en MLflow
 python -m src.validacion_cruzada                      # validación cruzada del baseline (M-02)
 python -m src.validacion_cruzada --anidado            # la misma, con umbral elegido por pliegues internos
-mlflow ui                                 # ver experimentos (http://127.0.0.1:5000)
+python -m src.tuning --config .env --trials 20        # ajustar la red densa con Optuna y registrarlo (M-03)
+mlflow ui --backend-store-uri sqlite:///mlflow.db  # ver experimentos (http://127.0.0.1:5000)
 streamlit run app/streamlit_app.py        # lanzar la app en local
 pytest                                    # tests
 ```
@@ -224,6 +225,75 @@ elegir. La fila del `baseline` coincide con la de validación del informe (recal
 AUC-ROC 0,838), lo que confirma que la configuración no ha cambiado. Con 0,5, `red_sin_pesos` no predice ningún
 positivo (recall, precisión y F1 = 0), así que su comparación informativa es la del umbral elegido; la AUC-ROC no
 cambia con el umbral.
+
+## Ajuste de hiperparámetros (M-03)
+
+El ajuste se hace con **Optuna** (TPE con semilla) sobre la red densa. Para no gastar la validación en la búsqueda,
+cada configuración se evalúa con **validación cruzada estratificada de 3 pliegues sobre el split de train** (65 % del
+dataset). La validación (15 %) queda reservada para medir el candidato final y el test (20 %) no se toca.
+
+Espacio de búsqueda:
+
+| Hiperparámetro | Valores |
+|---|---|
+| Arquitectura | `(32,)`, `(64,)`, `(64, 32)`, `(128, 64)`, `(128, 64, 32)` |
+| Dropout | 0,0 a 0,6 en pasos de 0,1 |
+| L2 | 1e-6 a 1e-2 (escala logarítmica) |
+| Learning rate | 1e-4 a 1e-2 (escala logarítmica) |
+| Batch size | 16, 32 o 64 |
+
+Fijos, para que la comparación sea justa: `class_weight='balanced'` (ADR-001), 100 épocas y `patience=10`.
+
+El objetivo de Optuna es el **recall out-of-fold** con el umbral de ADR-001 (máximo recall con precisión mínima del
+20 %) elegido sobre las probabilidades out-of-fold agrupadas. El umbral se elige dentro de train, así que la
+validación no participa. Como en la validación cruzada del baseline, ese umbral es algo optimista porque se elige en
+las mismas filas que se puntúan; sirve para ordenar configuraciones, no como estimación final.
+
+Comando (20 trials por defecto):
+
+```bash
+python -m src.tuning --config .env --trials 20 --n-splits 3 --estudio m03-optuna
+```
+
+El estudio se registra en el experimento de MLflow `<MLFLOW_EXPERIMENT_NAME>_tuning` (`riesgo_ictus_tuning` con el
+`.env` de ejemplo). El run padre guarda la mejor configuración, `modelo/paquete.zip` y `mejor_config.json`; cada
+trial queda como run anidado con sus parámetros y métricas `*_oof`. Igual que los cinco candidatos, el paquete se
+registra con `valido_produccion=False` hasta que #22 elija y congele el umbral.
+
+### Resultado del estudio
+
+Estudio `m03-optuna` con 20 trials y 3 pliegues: 17 trials factibles y 3 que no alcanzaron la precisión mínima del
+20 % en out-of-fold (trial 0, 10 y 13, con recall 0). El desempate por AUC-ROC solo se aplicó dentro de los
+factibles. Run padre en MLflow: `922cc56d08964d8db33a25a01caf2a0d` (experimento `riesgo_ictus_tuning`).
+
+| | |
+|---|---|
+| Mejor trial | 1 |
+| Arquitectura | `(32,)` |
+| Dropout | 0,2 |
+| L2 | 1,26e-4 |
+| Learning rate | 7,31e-4 |
+| Batch size | 32 |
+| Recall out-of-fold (objetivo) | 0,404 |
+| Precisión out-of-fold | 0,202 |
+| AUC-ROC out-of-fold | 0,811 |
+| Umbral elegido en out-of-fold | 0,7280 |
+
+Los cinco mejores trials fueron redes de una sola capa de 32 unidades; las arquitecturas más grandes aparecieron
+más abajo y con más frecuencia entre los no factibles, así que la búsqueda no encontró ventaja en aumentar la
+capacidad.
+
+Métricas de validación del candidato reentrenado con todo el split de train, con el umbral elegido en validación
+(0,7615):
+
+| Umbral | Recall | Precisión | F1 | AUC-ROC |
+|---|---|---|---|---|
+| 0,7615 (elegido) | 0,378 | 0,237 | 0,292 | 0,824 |
+| 0,5 (referencia) | 0,703 | 0,138 | 0,231 | 0,824 |
+
+El candidato ajustado tiene la **precisión más alta** de los seis (0,237), pero su recall (0,378) queda por debajo
+de `red_pequena` (0,432) y del `baseline` (0,568). Con la regla de elección del README, no ganaría; la decisión
+final es de #22. Como el resto de candidatos, se registró con `valido_produccion=False` y el test no se tocó.
 
 ## Regla de elección del modelo
 

@@ -174,6 +174,57 @@ Lectura:
 - Esta es la estimación que hay que usar para valorar el **procedimiento** (ajustar el modelo y elegir el umbral),
   no la de la tabla anterior. Sigue sin sustituir la evaluación única en test.
 
+## Experimentos: cinco candidatos (E-09)
+
+Los cinco candidatos se entrenan con el mismo `.env` y la misma semilla (`RANDOM_SEED` de `.env`; `42` en
+`.env.example`), con el split estratificado 65 / 15 / 20 % de `src/train.py`. Cada run registra en MLflow sus
+parámetros, las métricas de validación y el artefacto `modelo/paquete.zip`.
+
+Comandos, desde la raíz del repositorio y con el mismo `.env`:
+
+```bash
+python -m src.train --modelo baseline --config .env
+python -m src.train --modelo keras --config .env
+python -m src.train --modelo src.experimentos:red_pequena --config .env
+python -m src.train --modelo src.experimentos:red_regularizada --config .env
+python -m src.train --modelo src.experimentos:red_sin_pesos --config .env
+```
+
+Experimento de MLflow: el de `MLFLOW_EXPERIMENT_NAME` en `.env` (`riesgo_ictus` en `.env.example`). Semilla: la de
+`RANDOM_SEED` (`42` en `.env.example`). Los `run_id` son locales porque `mlflow.db` y `mlruns/` no se versionan;
+para consultarlos: `mlflow ui --backend-store-uri sqlite:///mlflow.db`.
+
+### Métricas de validación con el umbral elegido (ADR-001)
+
+| Candidato | Parámetros | Umbral | Recall | Precisión | F1 | AUC-ROC | `run_id` |
+|---|---|---|---|---|---|---|---|
+| `baseline` | Logística, `class_weight='balanced'`, `max_iter=1000` | 0,6898 | 0,568 | 0,200 | 0,296 | 0,838 | `fff9a14585d54133ac30aca11234e754` |
+| `keras` | 64-32, dropout 0,3, L2 1e-4, Adam 1e-3, 100 épocas, batch 32, patience 10, `class_weight='balanced'` | 0,7072 | 0,405 | 0,200 | 0,268 | 0,807 | `5b5cca3706314fa8b01433602c3e6468` |
+| `red_pequena` | 32, dropout 0,3, L2 1e-4, Adam 1e-3, 100 épocas, batch 32, patience 10, `class_weight='balanced'` | 0,7070 | 0,432 | 0,205 | 0,278 | 0,826 | `db501beca2f14a9a8546eec0a14f0738` |
+| `red_regularizada` | 64-32, dropout 0,5, L2 1e-3, Adam 1e-3, 100 épocas, batch 32, patience 10, `class_weight='balanced'` | 0,6960 | 0,405 | 0,205 | 0,273 | 0,828 | `81feb6e0f87f4036873107b030eb285f` |
+| `red_sin_pesos` | 64-32, dropout 0,3, L2 1e-4, Adam 1e-3, 100 épocas, batch 32, patience 10, `class_weight=None` | 0,1673 | 0,324 | 0,203 | 0,250 | 0,837 | `0cc23dc8db854af9b9a31176c44ba2ae` |
+
+La tabla principal usa el **umbral elegido en validación** con la precisión mínima del 20 %, que es el que aplica
+la regla de elección y la #22. **Aquí no se elige ganador**: la decisión es de #22. Los cinco runs se registraron
+con `valido_produccion=False`; el umbral del paquete sigue fijado en 0,5 hasta que #22 elija y congele el
+definitivo.
+
+### Referencia con umbral fijo 0,5
+
+| Candidato | Recall | Precisión | F1 | AUC-ROC |
+|---|---|---|---|---|
+| `baseline` | 0,784 | 0,146 | 0,246 | 0,838 |
+| `keras` | 0,703 | 0,139 | 0,232 | 0,807 |
+| `red_pequena` | 0,703 | 0,135 | 0,226 | 0,826 |
+| `red_regularizada` | 0,757 | 0,142 | 0,239 | 0,828 |
+| `red_sin_pesos` | 0,000 | 0,000 | 0,000 | 0,837 |
+
+La tabla de 0,5 es la salida inicial del run, antes de elegir umbral; se incluye como referencia y no se usa para
+elegir. La fila del `baseline` coincide con la de validación del informe (recall 0,568, precisión 0,200, F1 0,296,
+AUC-ROC 0,838), lo que confirma que la configuración no ha cambiado. Con 0,5, `red_sin_pesos` no predice ningún
+positivo (recall, precisión y F1 = 0), así que su comparación informativa es la del umbral elegido; la AUC-ROC no
+cambia con el umbral.
+
 ## Regla de elección del modelo
 
 La regla se fija **antes de mirar el test** y se decide solo con métricas de validación. Se aplica a todos los

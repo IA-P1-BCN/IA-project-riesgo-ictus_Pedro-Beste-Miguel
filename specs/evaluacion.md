@@ -107,3 +107,36 @@ métricas en validación con el umbral inicial de 0,5 y adjunta el paquete a la
 ejecución. La selección del umbral definitivo y la evaluación en test se hacen
 en las tareas correspondientes. Cada candidato se guarda como artefacto de su
 ejecución, sin sobrescribir el paquete final de `modelos/`.
+
+### Los cinco candidatos (E-09)
+
+Los cinco candidatos se ejecutan con el mismo `.env` y la misma semilla (`RANDOM_SEED` de `.env`; `42` en
+`.env.example`) para que la comparación sea válida. El split es el de `src/train.py` (65 / 15 / 20 %,
+estratificado). Cada run registra parámetros, métricas de validación y el artefacto `modelo/paquete.zip`; el test
+no se toca.
+
+Comandos, desde la raíz del repositorio:
+
+```bash
+python -m src.train --modelo baseline --config .env
+python -m src.train --modelo keras --config .env
+python -m src.train --modelo src.experimentos:red_pequena --config .env
+python -m src.train --modelo src.experimentos:red_regularizada --config .env
+python -m src.train --modelo src.experimentos:red_sin_pesos --config .env
+```
+
+| Candidato | Fábrica / parámetros | Umbral | Recall | Precisión | F1 | AUC-ROC |
+|---|---|---|---|---|---|---|
+| `baseline` | `RegresionLogisticaRiesgo`, `class_weight='balanced'`, `max_iter=1000` | 0,6898 | 0,568 | 0,200 | 0,296 | 0,838 |
+| `keras` | `RedDensa(hidden_units=(64, 32))`, dropout 0,3, L2 1e-4 | 0,7072 | 0,405 | 0,200 | 0,268 | 0,807 |
+| `red_pequena` | `RedDensa(hidden_units=(32,))` | 0,7070 | 0,432 | 0,205 | 0,278 | 0,826 |
+| `red_regularizada` | `RedDensa(dropout=0,5, l2=1e-3)` | 0,6960 | 0,405 | 0,205 | 0,273 | 0,828 |
+| `red_sin_pesos` | `RedDensa(class_weight=None)` | 0,1673 | 0,324 | 0,203 | 0,250 | 0,837 |
+
+Las métricas de la tabla son las de **validación con el umbral elegido** (`*_umbral_elegido`), las que usa la
+regla del README y la #22. Las métricas con umbral fijo 0,5 quedan en el run de MLflow y en la tabla de referencia
+del [README](../README.md#experimentos-cinco-candidatos-e-09). Los `run_id` son locales (`mlflow.db` no se
+versiona); los comandos y la semilla permiten reproducir cada run. La fila del `baseline` coincide con la de
+validación del informe del README, lo que confirma la consistencia de la configuración. Los cinco paquetes se
+registraron con `valido_produccion=False` hasta que #22 elija y congele el umbral. No se elige ganador aquí: la
+decisión es de #22.

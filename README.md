@@ -196,33 +196,34 @@ para consultarlos: `mlflow ui --backend-store-uri sqlite:///mlflow.db`.
 
 ### Métricas de validación con el umbral elegido (ADR-001)
 
-| Candidato | Parámetros | Recall | Precisión | F1 | AUC-ROC | `run_id` |
-|---|---|---|---|---|---|---|
-| `baseline` | Logística, `class_weight='balanced'`, `max_iter=1000` | — | — | — | — | — |
-| `keras` | 64-32, dropout 0,3, L2 1e-4, Adam 1e-3, 100 épocas, batch 32, patience 10, `class_weight='balanced'` | — | — | — | — | — |
-| `red_pequena` | 32, dropout 0,3, L2 1e-4, Adam 1e-3, 100 épocas, batch 32, patience 10, `class_weight='balanced'` | — | — | — | — | — |
-| `red_regularizada` | 64-32, dropout 0,5, L2 1e-3, Adam 1e-3, 100 épocas, batch 32, patience 10, `class_weight='balanced'` | — | — | — | — | — |
-| `red_sin_pesos` | 64-32, dropout 0,3, L2 1e-4, Adam 1e-3, 100 épocas, batch 32, patience 10, `class_weight=None` | — | — | — | — | — |
+| Candidato | Parámetros | Umbral | Recall | Precisión | F1 | AUC-ROC | `run_id` |
+|---|---|---|---|---|---|---|---|
+| `baseline` | Logística, `class_weight='balanced'`, `max_iter=1000` | 0,6898 | 0,568 | 0,200 | 0,296 | 0,838 | `fff9a14585d54133ac30aca11234e754` |
+| `keras` | 64-32, dropout 0,3, L2 1e-4, Adam 1e-3, 100 épocas, batch 32, patience 10, `class_weight='balanced'` | 0,7072 | 0,405 | 0,200 | 0,268 | 0,807 | `5b5cca3706314fa8b01433602c3e6468` |
+| `red_pequena` | 32, dropout 0,3, L2 1e-4, Adam 1e-3, 100 épocas, batch 32, patience 10, `class_weight='balanced'` | 0,7070 | 0,432 | 0,205 | 0,278 | 0,826 | `db501beca2f14a9a8546eec0a14f0738` |
+| `red_regularizada` | 64-32, dropout 0,5, L2 1e-3, Adam 1e-3, 100 épocas, batch 32, patience 10, `class_weight='balanced'` | 0,6960 | 0,405 | 0,205 | 0,273 | 0,828 | `81feb6e0f87f4036873107b030eb285f` |
+| `red_sin_pesos` | 64-32, dropout 0,3, L2 1e-4, Adam 1e-3, 100 épocas, batch 32, patience 10, `class_weight=None` | 0,1673 | 0,324 | 0,203 | 0,250 | 0,837 | `0cc23dc8db854af9b9a31176c44ba2ae` |
 
 La tabla principal usa el **umbral elegido en validación** con la precisión mínima del 20 %, que es el que aplica
-la regla de elección y la #22. **Aquí no se elige ganador**: la decisión es de #22.
+la regla de elección y la #22. **Aquí no se elige ganador**: la decisión es de #22. Los cinco runs se registraron
+con `valido_produccion=False`; el umbral del paquete sigue fijado en 0,5 hasta que #22 elija y congele el
+definitivo.
 
 ### Referencia con umbral fijo 0,5
 
 | Candidato | Recall | Precisión | F1 | AUC-ROC |
 |---|---|---|---|---|
-| `baseline` | — | — | — | — |
-| `keras` | — | — | — | — |
-| `red_pequena` | — | — | — | — |
-| `red_regularizada` | — | — | — | — |
-| `red_sin_pesos` | — | — | — | — |
+| `baseline` | 0,784 | 0,146 | 0,246 | 0,838 |
+| `keras` | 0,703 | 0,139 | 0,232 | 0,807 |
+| `red_pequena` | 0,703 | 0,135 | 0,226 | 0,826 |
+| `red_regularizada` | 0,757 | 0,142 | 0,239 | 0,828 |
+| `red_sin_pesos` | 0,000 | 0,000 | 0,000 | 0,837 |
 
 La tabla de 0,5 es la salida inicial del run, antes de elegir umbral; se incluye como referencia y no se usa para
-elegir. La tabla principal debe coincidir con la fila de validación del baseline del informe (recall 0,568,
-precisión 0,200, F1 0,296, AUC-ROC 0,838) si la configuración no ha cambiado.
-
-> Pendiente de completar con los cinco runs de #53. Las celdas `—` se sustituyen por los resultados reales; la
-> tabla se cierra cuando estén los cinco candidatos.
+elegir. La fila del `baseline` coincide con la de validación del informe (recall 0,568, precisión 0,200, F1 0,296,
+AUC-ROC 0,838), lo que confirma que la configuración no ha cambiado. Con 0,5, `red_sin_pesos` no predice ningún
+positivo (recall, precisión y F1 = 0), así que su comparación informativa es la del umbral elegido; la AUC-ROC no
+cambia con el umbral.
 
 ## Regla de elección del modelo
 

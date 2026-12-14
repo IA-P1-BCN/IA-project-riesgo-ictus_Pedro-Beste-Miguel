@@ -1,0 +1,57 @@
+{
+  "regla": "precision_validacion >= 0,20; mayor recall_validacion; desempate por auc_roc_validacion y luego por simplicidad",
+  "precision_minima": 0.2,
+  "ganador": "baseline",
+  "umbral_congelado": 0.6898240160998683,
+  "valido_produccion": false,
+  "candidatos": {
+    "baseline": {
+      "recall": 0.5675675675675675,
+      "precision": 0.2,
+      "f1": 0.29577464788732394,
+      "auc_roc": 0.8378758505340784,
+      "umbral": 0.6898240160998683,
+      "run_id": "21a7e2715a29406e95c3bcad946ff752"
+    },
+    "src.experimentos:red_regularizada": {
+      "recall": 0.40540540540540543,
+      "precision": 0.2054794520547945,
+      "f1": 0.2727272727272727,
+      "auc_roc": 0.8284106891701828,
+      "umbral": 0.6960096955299377,
+      "run_id": "6dbf80e8fe184f26820981a95373c18a"
+    },
+    "keras": {
+      "recall": 0.40540540540540543,
+      "precision": 0.2,
+      "f1": 0.26785714285714285,
+      "auc_roc": 0.8070855665792375,
+      "umbral": 0.7071810364723206,
+      "run_id": "63b87275b94f45e59588f5cc7eff8ba8"
+    },
+    "src.experimentos:red_sin_pesos": {
+      "recall": 0.32432432432432434,
+      "precision": 0.2033898305084746,
+      "f1": 0.25,
+      "auc_roc": 0.8373056600904702,
+      "umbral": 0.16734755039215088,
+      "run_id": "b7e4f59002374589a6ea38a688ba2049"
+    },
+    "src.experimentos:red_pequena": {
+      "recall": 0.43243243243243246,
+      "precision": 0.20512820512820512,
+      "f1": 0.2782608695652174,
+      "auc_roc": 0.8257498004333447,
+      "umbral": 0.7070402503013611,
+      "run_id": "8f219d8ec0be44109c917d8f488a9ced"
+    },
+    "red_ajustada": {
+      "recall": 0.3783783783783784,
+      "precision": 0.23728813559322035,
+      "f1": 0.2916666666666667,
+      "auc_roc": 0.8243433306724446,
+      "umbral": 0.7615339159965515,
+      "run_id": "ed2c6a3cfc204b85984a11456fa5d661"
+    }
+  }
+}

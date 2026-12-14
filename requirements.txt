@@ -19,6 +19,9 @@ keras>=3.3,<4
 # --- Experimentos y registro de modelos ---
 mlflow>=2.14,<4
 
+# --- Ajuste de hiperparámetros ---
+optuna>=3.6,<5
+
 # --- Visualización ---
 matplotlib>=3.8
 seaborn>=0.13

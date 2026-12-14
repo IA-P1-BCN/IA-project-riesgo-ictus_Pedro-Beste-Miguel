@@ -140,3 +140,27 @@ versiona); los comandos y la semilla permiten reproducir cada run. La fila del `
 validación del informe del README, lo que confirma la consistencia de la configuración. Los cinco paquetes se
 registraron con `valido_produccion=False` hasta que #22 elija y congele el umbral. No se elige ganador aquí: la
 decisión es de #22.
+
+### Ajuste de hiperparámetros (M-03)
+
+El ajuste se hace con **Optuna** (TPE con semilla) sobre `RedDensa`. La búsqueda se evalúa con validación cruzada
+estratificada de 3 pliegues sobre el split de **train**; la validación queda reservada para el candidato final y el
+test no se toca. Espacio: arquitectura (`(32,)`, `(64,)`, `(64, 32)`, `(128, 64)`, `(128, 64, 32)`), dropout
+`[0,0; 0,6]` en pasos de 0,1, L2 `[1e-6; 1e-2]` logarítmico, learning rate `[1e-4; 1e-2]` logarítmico y batch size
+`{16, 32, 64}`. Fijos: `class_weight='balanced'` (ADR-001), 100 épocas y `patience=10`.
+
+El objetivo es el recall out-of-fold con el umbral de ADR-001 elegido sobre las probabilidades out-of-fold
+agrupadas. Ese umbral se elige dentro de train, por lo que la validación no interviene; es una estimación algo
+optimista para ordenar configuraciones, igual que en la validación cruzada del baseline, no una métrica final.
+
+Cada estudio se registra en MLflow en el experimento `<MLFLOW_EXPERIMENT_NAME>_tuning` (`riesgo_ictus_tuning` con
+el `.env` de ejemplo): un run padre por estudio, runs anidados por trial con parámetros y métricas `*_oof`, y el
+paquete `modelo/paquete.zip` más `mejor_config.json` en el padre. El paquete se registra con
+`valido_produccion=False` hasta que #22 elija y congele el umbral. Comando:
+
+```bash
+python -m src.tuning --config .env --trials 20 --n-splits 3 --estudio m03-optuna
+```
+
+El candidato ajustado se compara con los cinco candidatos bajo la misma regla del README. Detalle y resultados en
+[README](../README.md#ajuste-de-hiperparámetros-m-03).

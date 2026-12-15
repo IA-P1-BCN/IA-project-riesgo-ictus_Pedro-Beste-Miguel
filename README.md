@@ -375,12 +375,15 @@ docker run --rm -p 8501:8501 `
   -e RANDOM_SEED=42 `
   riesgo-ictus
 
-# Conservar las predicciones entre ejecuciones (base SQLite en el host)
-docker run --rm -p 8501:8501 -v "${PWD}/data:/app/data" `
+# Conservar las predicciones entre ejecuciones: volumen con nombre (el dueño lo fija la imagen, usuario app uid 1000)
+docker run --rm -p 8501:8501 -v riesgo-ictus-datos:/app/data `
   -e DATA_PATH=data/stroke_dataset.csv -e MODEL_DIR=modelos -e DATABASE_PATH=data/predicciones.db `
   -e MLFLOW_TRACKING_URI=sqlite:///mlflow.db -e MLFLOW_EXPERIMENT_NAME=dummy -e RANDOM_SEED=42 `
   riesgo-ictus
 ```
+
+El volumen con nombre funciona en Windows y Linux. Un bind mount (`-v "${PWD}/data:/app/data"`) funciona en Docker
+Desktop, pero en Linux el directorio del host puede pertenecer a otro uid y SQLite no podría escribir.
 
 Sin estas variables, `src/config.py` falla al arrancar. Son obligatorias aunque la app no use MLflow ni el CSV.
 El contenedor corre con un usuario sin privilegios y expone un healthcheck en `/_stcore/health`.

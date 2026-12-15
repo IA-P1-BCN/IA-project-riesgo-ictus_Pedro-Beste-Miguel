@@ -85,6 +85,16 @@ class Preprocesador:
             raise RuntimeError("El preprocesador debe ajustarse antes de transformar.")
         return self._transformer.transform(df)
 
+    def nombres_caracteristicas(self) -> list[str]:
+        """Return the encoded feature names of the fitted transformer.
+
+        Raises:
+            RuntimeError: If called before ``ajustar``.
+        """
+        if self._transformer is None:
+            raise RuntimeError("El preprocesador debe ajustarse antes de pedir los nombres.")
+        return [str(nombre) for nombre in self._transformer.get_feature_names_out()]
+
 
 def preprocesar(
     df: pd.DataFrame,

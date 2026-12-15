@@ -88,6 +88,14 @@ class RegresionLogisticaRiesgo:
         """
         return self._modelo.predict_proba(X)[:, 1]
 
+    def coeficientes(self) -> np.ndarray:
+        """Return the fitted coefficients, one per encoded feature.
+
+        Raises:
+            sklearn.exceptions.NotFittedError: If called before ``fit``.
+        """
+        return self._modelo.coef_.ravel()
+
 
 def calcular_class_weight(y: np.ndarray) -> dict[int, float]:
     """Return inverse-frequency weights for the two classes (ADR-001).

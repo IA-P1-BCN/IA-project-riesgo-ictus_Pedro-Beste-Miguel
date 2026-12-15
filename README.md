@@ -16,7 +16,7 @@ precisión se hunda. También se reportan precisión, F1 y AUC-ROC.
 
 - Python **3.12** (probado con 3.12.x en Windows).
 - Git.
-- Docker (solo para la versión dockerizada).
+- Docker (solo para la versión dockerizada; ver [Despliegue](#despliegue)).
 
 ## Instalación
 
@@ -355,7 +355,27 @@ Sin sobremuestreo. Decisión, alternativas descartadas y riesgos en [ADR-001](sp
 
 ## Despliegue
 
-_Pendiente: versión dockerizada y despliegue en Render, a definir._
+### Versión dockerizada
+
+La imagen incluye la app y el paquete `modelos/paquete.zip`. Las dependencias de ejecución están en
+`requirements-app.txt` (sin TensorFlow ni MLflow). El contexto de build lo limita `.dockerignore`, de modo que no entran
+`.env`, datos ni entornos virtuales.
+
+```powershell
+# Construir la imagen (desde la raíz del proyecto, con Docker en marcha)
+docker build -t riesgo-ictus .
+
+# Ejecutar la app en http://localhost:8501
+docker run --rm -p 8501:8501 riesgo-ictus
+
+# Conservar las predicciones entre ejecuciones (base SQLite en el host)
+docker run --rm -p 8501:8501 -v "${PWD}/data:/app/data" riesgo-ictus
+```
+
+El contenedor usa valores por defecto no sensibles definidos en el `Dockerfile`. Para cambiarlos, pasa `-e VARIABLE=valor`.
+El contenedor corre con un usuario sin privilegios y expone un healthcheck en `/_stcore/health`.
+
+El despliegue en un servidor público (Render) sigue pendiente de decidir.
 
 ## Equipo
 

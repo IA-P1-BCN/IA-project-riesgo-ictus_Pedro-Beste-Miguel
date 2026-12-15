@@ -1,7 +1,9 @@
 {
   "regla": "precision_validacion >= 0,20; mayor recall_validacion; desempate por auc_roc_validacion y luego por simplicidad",
   "precision_minima": 0.2,
+  "semilla": 42,
   "ganador": "baseline",
+  "run_id_ganador": "21a7e2715a29406e95c3bcad946ff752",
   "umbral_congelado": 0.6898240160998683,
   "valido_produccion": false,
   "candidatos": {

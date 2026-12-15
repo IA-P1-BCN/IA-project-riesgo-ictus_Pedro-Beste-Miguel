@@ -52,7 +52,11 @@ def _docker_disponible() -> bool:
         return False
 
 
-pytestmark = pytest.mark.skipif(not _docker_disponible(), reason="Docker no disponible")
+# Excluido de la suite por defecto (pytest.ini). Ejecutar bajo demanda con: pytest -m docker
+pytestmark = [
+    pytest.mark.docker,
+    pytest.mark.skipif(not _docker_disponible(), reason="Docker no disponible"),
+]
 
 
 @pytest.fixture(scope="module")

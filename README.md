@@ -384,7 +384,8 @@ docker run --rm -p 8501:8501 -v "${PWD}/data:/app/data" `
 
 Sin estas variables, `src/config.py` falla al arrancar. Son obligatorias aunque la app no use MLflow ni el CSV.
 El contenedor corre con un usuario sin privilegios y expone un healthcheck en `/_stcore/health`.
-El test `tests/test_docker.py` construye la imagen y comprueba el healthcheck; se salta si Docker no está disponible.
+El test `tests/test_docker.py` construye la imagen y comprueba el healthcheck. No forma parte de `pytest` por defecto
+(es lento); para ejecutarlo: `pytest -m docker`. Se salta si Docker no está disponible.
 
 El despliegue en un servidor público (Render) sigue pendiente de decidir.
 

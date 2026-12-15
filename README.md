@@ -365,15 +365,26 @@ La imagen incluye la app y el paquete `modelos/paquete.zip`. Las dependencias de
 # Construir la imagen (desde la raíz del proyecto, con Docker en marcha)
 docker build -t riesgo-ictus .
 
-# Ejecutar la app en http://localhost:8501
-docker run --rm -p 8501:8501 riesgo-ictus
+# Ejecutar la app en http://localhost:8501 (las variables se pasan con -e; los valores son ficticios)
+docker run --rm -p 8501:8501 `
+  -e DATA_PATH=data/stroke_dataset.csv `
+  -e MODEL_DIR=modelos `
+  -e DATABASE_PATH=data/predicciones.db `
+  -e MLFLOW_TRACKING_URI=sqlite:///mlflow.db `
+  -e MLFLOW_EXPERIMENT_NAME=dummy `
+  -e RANDOM_SEED=42 `
+  riesgo-ictus
 
 # Conservar las predicciones entre ejecuciones (base SQLite en el host)
-docker run --rm -p 8501:8501 -v "${PWD}/data:/app/data" riesgo-ictus
+docker run --rm -p 8501:8501 -v "${PWD}/data:/app/data" `
+  -e DATA_PATH=data/stroke_dataset.csv -e MODEL_DIR=modelos -e DATABASE_PATH=data/predicciones.db `
+  -e MLFLOW_TRACKING_URI=sqlite:///mlflow.db -e MLFLOW_EXPERIMENT_NAME=dummy -e RANDOM_SEED=42 `
+  riesgo-ictus
 ```
 
-El contenedor usa valores por defecto no sensibles definidos en el `Dockerfile`. Para cambiarlos, pasa `-e VARIABLE=valor`.
+Sin estas variables, `src/config.py` falla al arrancar. Son obligatorias aunque la app no use MLflow ni el CSV.
 El contenedor corre con un usuario sin privilegios y expone un healthcheck en `/_stcore/health`.
+El test `tests/test_docker.py` construye la imagen y comprueba el healthcheck; se salta si Docker no está disponible.
 
 El despliegue en un servidor público (Render) sigue pendiente de decidir.
 

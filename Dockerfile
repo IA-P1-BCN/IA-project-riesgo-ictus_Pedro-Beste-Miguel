@@ -1,6 +1,6 @@
 # Imagen de la app de riesgo de ictus con el paquete del modelo dentro (RF-15, #24).
 # Construir:  docker build -t riesgo-ictus .
-# Ejecutar:   docker run --rm -p 8501:8501 riesgo-ictus
+# Ejecutar:   docker run --rm -p 8501:8501 -e MODEL_DIR=modelos ... riesgo-ictus (ver README)
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -19,14 +19,8 @@ COPY src/ ./src/
 COPY app/ ./app/
 COPY modelos/ ./modelos/
 
-# Valores no sensibles que exige src/config.py. Se pueden sobrescribir con -e en docker run.
-# El CSV del dataset y MLflow no se usan en la app; las rutas apuntan a sitios válidos.
-ENV DATA_PATH=data/stroke_dataset.csv \
-    MODEL_DIR=modelos \
-    DATABASE_PATH=data/predicciones.db \
-    MLFLOW_TRACKING_URI=sqlite:///mlflow.db \
-    MLFLOW_EXPERIMENT_NAME=riesgo_ictus \
-    RANDOM_SEED=42
+# Las variables de src/config.py (DATA_PATH, MODEL_DIR, DATABASE_PATH, MLFLOW_*, RANDOM_SEED)
+# no se fijan aquí: se pasan en docker run con -e (ver README y tests/test_docker.py).
 
 # Usuario sin privilegios. Solo data/ es escribible (base SQLite de predicciones).
 RUN useradd --create-home --uid 1000 app \

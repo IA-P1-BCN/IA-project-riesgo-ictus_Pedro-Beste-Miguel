@@ -202,6 +202,7 @@ def preparar_paquete_del_run(
     metricas = evaluar(y_validation, probabilidades, umbral)
     configuracion = {
         **configuracion,
+        "run_id": run_id,
         "umbral": umbral,
         "umbral_elegido": umbral,
         "precision_minima": precision_minima,
@@ -287,7 +288,7 @@ def main(argv: list[str] | None = None) -> int:
                 json.dumps(decision, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
             )
             publicar(temporal, directorio)
-    except (KeyError, ValueError, OSError, NotImplementedError) as error:
+    except (KeyError, ValueError, OSError) as error:
         parser.exit(1, f"No se pudo completar la selección: {error}\n")
 
     esperado = candidatos[ganador]

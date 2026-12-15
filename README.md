@@ -334,8 +334,8 @@ que guarda la decisión en `modelos/seleccion.json`.
 | `red_sin_pesos` | 0,324 | 0,203 | 0,837 | 0,1673 | sí |
 
 **Ganador: `baseline`**, con recall de validación 0,568 (el mayor de los que pasan el filtro) y umbral congelado
-**0,6898**. El paquete final está en `modelos/paquete.zip`, con `umbral` = 0,6898 en su configuración, de modo que la
-app usa ese valor.
+**0,6898**. El paquete final está en `modelos/paquete.zip`; su configuración guarda `umbral` = 0,6898 y el `run_id` del
+run ganador, de modo que la app usa ese valor.
 
 Notas sobre la decisión:
 - La precisión del baseline es exactamente 0,200, igual al mínimo. Pasa porque la regla es «≥ 20 %»; cualquier

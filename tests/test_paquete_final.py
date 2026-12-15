@@ -77,6 +77,7 @@ def test_la_decision_coincide_con_el_paquete(configuracion, decision):
     assert decision["umbral_congelado"] == pytest.approx(configuracion["umbral"])
     assert decision["precision_minima"] == pytest.approx(configuracion["precision_minima"])
     assert decision["semilla"] == configuracion["semilla"]
+    assert configuracion["run_id"] == decision["run_id_ganador"]
     assert decision["run_id_ganador"]
     assert decision["valido_produccion"] is False
     assert set(decision["candidatos"]) == set(ORDEN_SIMPLICIDAD)

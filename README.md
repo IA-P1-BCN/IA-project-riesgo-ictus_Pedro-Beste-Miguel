@@ -334,8 +334,8 @@ que guarda la decisión en `modelos/seleccion.json`.
 | `red_sin_pesos` | 0,324 | 0,203 | 0,837 | 0,1673 | sí |
 
 **Ganador: `baseline`**, con recall de validación 0,568 (el mayor de los que pasan el filtro) y umbral congelado
-**0,6898**. El paquete final está en `modelos/paquete.zip`, con `umbral` = 0,6898 en su configuración, de modo que la
-app usa ese valor.
+**0,6898**. El paquete final está en `modelos/paquete.zip`; su configuración guarda `umbral` = 0,6898 y el `run_id` del
+run ganador, de modo que la app usa ese valor.
 
 Notas sobre la decisión:
 - La precisión del baseline es exactamente 0,200, igual al mínimo. Pasa porque la regla es «≥ 20 %»; cualquier
@@ -344,8 +344,9 @@ Notas sobre la decisión:
   37 en validación. Con el ruido observado en M-02, no es concluyente; la regla se aplica tal cual.
 - El paquete se registra con `valido_produccion=False`. Se pasará a `True` solo tras la evaluación única en test
   (#25), que no se ha tocado.
-- `red_ajustada` no se puede reconstruir desde `src/seleccion.py` (falta su configuración del ajuste), así que el
-  paquete se genera solo para el ganador. Si ganara, habría que añadir ese paso.
+- El paquete del ganador se carga del artefacto `modelo/paquete.zip` de su run en MLflow; no se reentrena. Solo se
+  reescribe el umbral y se recalculan las métricas de validación. Vale para los seis candidatos, incluido el run de
+  ajuste de `red_ajustada`.
 
 ## Tratamiento del desbalance
 

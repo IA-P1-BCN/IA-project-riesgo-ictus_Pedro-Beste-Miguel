@@ -52,11 +52,17 @@ def variables_de_entorno(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "predicciones.db"))
 
 
-def _guardar_paquete_de_prueba(directorio: Path, extra: dict | None = None) -> None:
+def _guardar_paquete_de_prueba(
+    directorio: Path,
+    extra: dict | None = None,
+    umbral: float | None = 0.35,
+) -> None:
     df = generar_df_sintetico(n=300, prop_positivos=0.2)
     X, preprocesador = preprocesar(df)
     modelo = LogisticRegression(max_iter=500, class_weight="balanced").fit(X, df[TARGET])
-    config = {"umbral": 0.35, "modelo": "logistica", **(extra or {})}
+    config = {"modelo": "logistica", **(extra or {})}
+    if umbral is not None:
+        config.setdefault("umbral", umbral)
     guardar_paquete(directorio, modelo, preprocesador, config)
 
 
@@ -119,3 +125,52 @@ def test_app_avisa_si_no_hay_paquete(tmp_path, monkeypatch):
     app.run()
     assert not app.exception
     assert any("No hay ningún paquete" in error.value for error in app.error)
+
+
+def test_app_avisa_si_el_paquete_esta_corrupto(tmp_path, monkeypatch):
+    modelos = tmp_path / "modelos"
+    modelos.mkdir()
+    (modelos / "paquete.zip").write_bytes(b"no es un zip")
+    monkeypatch.setenv("MODEL_DIR", str(modelos))
+
+    app = AppTest.from_file(str(APP), default_timeout=60)
+    app.run()
+
+    assert not app.exception
+    assert any(
+        "No hay ningún paquete de modelo válido" in error.value for error in app.error
+    )
+
+
+def test_app_usa_umbral_cero_cinco_si_el_paquete_no_lo_trae(tmp_path, monkeypatch):
+    modelos = tmp_path / "modelos"
+    monkeypatch.setenv("MODEL_DIR", str(modelos))
+    _guardar_paquete_de_prueba(modelos, umbral=None)
+
+    app = AppTest.from_file(str(APP), default_timeout=60)
+    app.run()
+    app.button[0].click().run()
+
+    assert not app.exception
+    mensajes = [mensaje.value for mensaje in app.success]
+    mensajes += [mensaje.value for mensaje in app.warning]
+    assert any("umbral de decisión (0.50)" in mensaje for mensaje in mensajes)
+
+
+def test_app_avisa_si_no_puede_guardar_la_prediccion(tmp_path, monkeypatch):
+    modelos = tmp_path / "modelos"
+    monkeypatch.setenv("MODEL_DIR", str(modelos))
+    _guardar_paquete_de_prueba(modelos)
+    bloqueado = tmp_path / "bloqueado"
+    bloqueado.write_text("no es un directorio", encoding="utf-8")
+    monkeypatch.setenv("DATABASE_PATH", str(bloqueado / "predicciones.db"))
+
+    app = AppTest.from_file(str(APP), default_timeout=60)
+    app.run()
+    app.button[0].click().run()
+
+    assert not app.exception
+    assert app.metric[0].label == "Probabilidad de ictus"
+    assert any(
+        "No se pudo guardar la predicción" in aviso.value for aviso in app.warning
+    )

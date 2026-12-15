@@ -1,8 +1,11 @@
-"""Smoke test of the Docker image (RF-15, #24).
+"""Smoke tests of the Docker image (RF-15, #24).
 
 Builds the image, starts a container with dummy configuration passed through
-``docker run -e`` and waits until the HEALTHCHECK reports ``healthy``. The test
-is skipped when the Docker daemon is not reachable.
+``docker run -e`` and waits until the HEALTHCHECK reports ``healthy``. A second
+test checks that the model package loads inside the image. Both tests are
+marked ``docker`` and excluded from the default suite (pytest.ini); run them
+with ``pytest -m docker``. They are skipped when the Docker daemon is not
+reachable.
 """
 
 from __future__ import annotations
@@ -14,6 +17,8 @@ import uuid
 from pathlib import Path
 
 import pytest
+
+pytestmark = pytest.mark.docker
 
 ROOT = Path(__file__).resolve().parent.parent
 IMAGE = "riesgo-ictus-test"
@@ -52,11 +57,11 @@ def _docker_disponible() -> bool:
         return False
 
 
-# Excluido de la suite por defecto (pytest.ini). Ejecutar bajo demanda con: pytest -m docker
-pytestmark = [
-    pytest.mark.docker,
-    pytest.mark.skipif(not _docker_disponible(), reason="Docker no disponible"),
-]
+@pytest.fixture(autouse=True)
+def requiere_docker():
+    """Skip the test when Docker is missing. Runs only for selected tests, not deselected ones."""
+    if not _docker_disponible():
+        pytest.skip("Docker no disponible")
 
 
 @pytest.fixture(scope="module")
@@ -81,14 +86,35 @@ def test_la_imagen_llega_a_healthy(imagen):
         estado = ""
         inicio = time.monotonic()
         while time.monotonic() - inicio < TIMEOUT_SEGUNDOS:
+            # Estado del contenedor y de salud en una sola llamada.
             inspeccion = _docker(
-                "inspect", "--format", "{{.State.Health.Status}}", nombre, timeout=30
+                "inspect",
+                "--format",
+                "{{.State.Status}}|{{.State.Health.Status}}",
+                nombre,
+                timeout=30,
             )
-            estado = inspeccion.stdout.strip()
-            if estado in {"healthy", "unhealthy"}:
+            if inspeccion.returncode != 0:
+                break
+            estado_contenedor, _, estado = inspeccion.stdout.strip().partition("|")
+            if estado in {"healthy", "unhealthy"} or estado_contenedor in {"exited", "dead"}:
                 break
             time.sleep(5)
 
         assert estado == "healthy", _docker("logs", nombre).stdout
     finally:
         _docker("rm", "-f", nombre, timeout=60)
+
+
+def test_el_paquete_carga_dentro_de_la_imagen(imagen):
+    resultado = _docker(
+        "run",
+        "--rm",
+        imagen,
+        "python",
+        "-c",
+        "from pathlib import Path; from src.paquete import cargar_paquete;"
+        "m, p, c = cargar_paquete(Path('modelos')); print(type(m).__name__)",
+    )
+    assert resultado.returncode == 0, resultado.stderr
+    assert "RegresionLogisticaRiesgo" in resultado.stdout

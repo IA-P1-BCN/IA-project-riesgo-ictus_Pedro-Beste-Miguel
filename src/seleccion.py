@@ -8,17 +8,22 @@ at the test split:
 2. Among them, keep the one with the highest validation recall.
 3. Break ties by validation AUC-ROC, then by simplicity (``ORDEN_SIMPLICIDAD``).
 
-The threshold of the winner is the one chosen on validation for that candidate
-and is written into its package as ``umbral``. The test split is never read here.
+The package of the winner is the one logged in its MLflow run (the exact fitted
+model and preprocessor). Only the threshold is rewritten, and the validation
+metrics are recomputed with it. Nothing is refitted. The test split is never read.
+The package and the decision file are written to a staging directory, checked
+against MLflow, and only then moved into ``MODEL_DIR``.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import pandas as pd
@@ -30,9 +35,8 @@ if str(ROOT) not in sys.path:
 from src import datos  # noqa: E402
 from src.config import cargar_config  # noqa: E402
 from src.evaluacion import elegir_umbral, evaluar  # noqa: E402
-from src.modelos import ModeloRiesgo, RedDensa, RegresionLogisticaRiesgo  # noqa: E402
-from src.paquete import guardar_paquete  # noqa: E402
-from src.preprocesado import TARGET, preprocesar  # noqa: E402
+from src.paquete import PACKAGE_NAME, cargar_paquete, guardar_paquete  # noqa: E402
+from src.preprocesado import TARGET  # noqa: E402
 from src.train import PRECISION_MINIMA, PROP_TEST, PROP_VAL  # noqa: E402
 
 DECISION_FILE = "seleccion.json"
@@ -50,6 +54,7 @@ MOTIVO_NO_VALIDO = (
     "en test (#25)."
 )
 METRICAS_CLAVE = ("recall", "precision", "f1", "auc_roc")
+TOLERANCIA = 1e-9
 
 
 def elegir_candidato(
@@ -91,88 +96,24 @@ def elegir_candidato(
     raise ValueError(f"Empate sin resolver entre: {', '.join(empatados)}")
 
 
-def construir_modelo(nombre: str, semilla: int) -> ModeloRiesgo:
-    """Build the untrained model of a candidate from its name.
-
-    ``red_ajustada`` is not rebuilt here: its configuration lives in the tuning
-    run (``mejor_config.json``). Selecting it would need that configuration first.
-
-    Raises:
-        NotImplementedError: For candidates this module cannot rebuild.
-        ValueError: For unknown names.
-    """
-    if nombre == "baseline":
-        return RegresionLogisticaRiesgo(semilla=semilla)
-    if nombre == "keras":
-        return RedDensa(random_seed=semilla)
-    if nombre.startswith("src.experimentos:"):
-        from src import experimentos
-
-        return getattr(experimentos, nombre.partition(":")[2])(semilla)
-    if nombre == "red_ajustada":
-        raise NotImplementedError(
-            "red_ajustada no se reconstruye desde esta función: falta su configuración del ajuste."
-        )
-    raise ValueError(f"Candidato desconocido: {nombre}")
-
-
-def construir_paquete(
-    df: pd.DataFrame,
-    semilla: int,
-    nombre: str,
-    directorio: Path,
-    precision_minima: float = PRECISION_MINIMA,
-) -> dict[str, Any]:
-    """Refit a candidate on train, choose its threshold on validation and save its package.
-
-    The fit and the threshold use the same split and seed as the MLflow run, so the
-    validation metrics must match the ones logged for that candidate.
-
-    Returns:
-        A dict with ``umbral`` and the validation metrics at that threshold.
-    """
-    train, validation, _reserved_test = datos.dividir(
-        df, semilla=semilla, prop_val=PROP_VAL, prop_test=PROP_TEST
-    )
-    X_train, preprocesador = preprocesar(train)
-    X_validation = preprocesador.transformar(validation)
-    y_train = train[TARGET].to_numpy()
-    y_validation = validation[TARGET].to_numpy()
-
-    modelo = construir_modelo(nombre, semilla)
-    modelo.fit(X_train, y_train)
-    probabilidades = modelo.predict_proba(X_validation)
-
-    umbral = elegir_umbral(y_validation, probabilidades, precision_minima)
-    metricas = evaluar(y_validation, probabilidades, umbral)
-    configuracion = {
-        "modelo": nombre,
-        "semilla": semilla,
-        "umbral": umbral,
-        "umbral_elegido": umbral,
-        "precision_minima": precision_minima,
-        "particion_umbral": "validacion",
-        "valido_produccion": False,
-        "motivo_no_valido": MOTIVO_NO_VALIDO,
-        "metricas_validacion": dict(metricas),
-    }
-    directorio.mkdir(parents=True, exist_ok=True)
-    guardar_paquete(directorio, modelo, preprocesador, configuracion)
-    return {"umbral": umbral, "metricas_validacion": metricas}
-
-
 def leer_candidatos_mlflow(
     tracking_uri: str,
     experimento: str,
     experimento_ajuste: str,
-) -> dict[str, dict[str, float]]:
-    """Read the validation metrics at the chosen threshold of every candidate in MLflow.
+    semilla: int,
+) -> dict[str, dict[str, Any]]:
+    """Read the validation metrics at the chosen threshold of the six candidates in MLflow.
 
-    The last run of each candidate name is used. ``red_ajustada`` comes from the
+    Only runs with the parameter ``semilla`` equal to ``semilla`` are considered. For
+    each candidate the newest matching run is used. ``red_ajustada`` comes from the
     parent run of the tuning study (tag ``fase=ajuste_hiperparametros``).
 
     Returns:
-        A dict ``{nombre: {"recall", "precision", "f1", "auc_roc", "umbral", "run_id"}}``.
+        A dict ``{nombre: {"recall", "precision", "f1", "auc_roc", "umbral", "run_id"}}``
+        with exactly the names in ``ORDEN_SIMPLICIDAD``.
+
+    Raises:
+        ValueError: If any of the six candidates has no complete run for ``semilla``.
     """
     from mlflow import MlflowClient
 
@@ -189,11 +130,15 @@ def leer_candidatos_mlflow(
         for run in runs:
             if run.data.tags.get("mlflow.parentRunId"):
                 continue
+            if run.data.params.get("semilla") != str(semilla):
+                continue
             if run.data.tags.get("fase") == "ajuste_hiperparametros":
                 nombre = "red_ajustada"
             elif nombre_experimento == experimento:
                 nombre = run.data.params.get("modelo", "")
             else:
+                continue
+            if nombre not in ORDEN_SIMPLICIDAD:
                 continue
             m = run.data.metrics
             if not all(f"{clave}_umbral_elegido" in m for clave in METRICAS_CLAVE):
@@ -203,11 +148,98 @@ def leer_candidatos_mlflow(
                 "umbral": float(run.data.params["umbral_elegido"]),
                 "run_id": run.info.run_id,
             }
+
+    faltan = [nombre for nombre in ORDEN_SIMPLICIDAD if nombre not in resultado]
+    if faltan:
+        raise ValueError(
+            f"Faltan candidatos con semilla {semilla} en MLflow: {', '.join(faltan)}"
+        )
     return resultado
 
 
+def preparar_paquete_del_run(
+    tracking_uri: str,
+    run_id: str,
+    df: pd.DataFrame,
+    semilla: int,
+    directorio: Path,
+    precision_minima: float = PRECISION_MINIMA,
+) -> dict[str, Any]:
+    """Load the package logged by a run, rewrite its threshold on validation and save it.
+
+    The fitted model and preprocessor are the ones of the run; nothing is refitted.
+    The split uses the same seed and proportions as the run, so the validation rows
+    are the ones the run was evaluated on. The package is loaded from our own MLflow
+    runs, which are a trusted source.
+
+    Args:
+        tracking_uri: MLflow tracking URI that holds the run.
+        run_id: Run whose artifact ``modelo/paquete.zip`` is loaded.
+        df: Full dataset including the ``stroke`` column.
+        semilla: Seed used by the run for the split.
+        directorio: Directory where the new ``paquete.zip`` is written.
+        precision_minima: Minimum validation precision (ADR-001).
+
+    Returns:
+        A dict with ``umbral`` and ``metricas_validacion`` at that threshold.
+    """
+    from mlflow import MlflowClient
+
+    client = MlflowClient(tracking_uri=tracking_uri)
+    descarga = Path(
+        client.download_artifacts(run_id, f"modelo/{PACKAGE_NAME}", str(directorio / "descarga"))
+    )
+    modelo, preprocesador, configuracion = cargar_paquete(descarga.parent)
+
+    _train, validation, _reserved_test = datos.dividir(
+        df, semilla=semilla, prop_val=PROP_VAL, prop_test=PROP_TEST
+    )
+    X_validation = preprocesador.transformar(validation)
+    y_validation = validation[TARGET].to_numpy()
+
+    probabilidades = modelo.predict_proba(X_validation)
+    umbral = elegir_umbral(y_validation, probabilidades, precision_minima)
+    metricas = evaluar(y_validation, probabilidades, umbral)
+    configuracion = {
+        **configuracion,
+        "umbral": umbral,
+        "umbral_elegido": umbral,
+        "precision_minima": precision_minima,
+        "particion_umbral": "validacion",
+        "valido_produccion": False,
+        "motivo_no_valido": MOTIVO_NO_VALIDO,
+        "metricas_validacion": dict(metricas),
+    }
+    guardar_paquete(directorio, modelo, preprocesador, configuracion)
+    return {"umbral": umbral, "metricas_validacion": metricas}
+
+
+def verificar_contra_mlflow(paquete: Mapping[str, Any], esperado: Mapping[str, Any]) -> None:
+    """Check that the rebuilt package reproduces the metrics and threshold logged in MLflow.
+
+    Raises:
+        ValueError: If a metric or the threshold differs by more than ``TOLERANCIA``.
+    """
+    for clave in METRICAS_CLAVE:
+        if abs(paquete["metricas_validacion"][clave] - esperado[clave]) > TOLERANCIA:
+            raise ValueError(f"La métrica {clave} del paquete no coincide con MLflow.")
+    if abs(paquete["umbral"] - esperado["umbral"]) > TOLERANCIA:
+        raise ValueError("El umbral reconstruido no coincide con el de MLflow.")
+
+
+def publicar(directorio_temporal: Path, directorio: Path) -> None:
+    """Move the staged package and decision file into ``directorio``.
+
+    The package is moved first and the decision file last, so an interrupted move
+    never leaves a decision that points to a package that was not written.
+    """
+    directorio.mkdir(parents=True, exist_ok=True)
+    os.replace(directorio_temporal / PACKAGE_NAME, directorio / PACKAGE_NAME)
+    os.replace(directorio_temporal / DECISION_FILE, directorio / DECISION_FILE)
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Select the candidate, rebuild its package in ``MODEL_DIR`` and write the decision."""
+    """Select the candidate, stage its package and check it, then publish it in ``MODEL_DIR``."""
     parser = argparse.ArgumentParser(
         description="Elige el modelo y congela su umbral en validación (#22)."
     )
@@ -221,36 +253,44 @@ def main(argv: list[str] | None = None) -> int:
             cfg.mlflow_tracking_uri,
             cfg.mlflow_experiment_name,
             f"{cfg.mlflow_experiment_name}_tuning",
+            cfg.random_seed,
         )
         metricas = {nombre: {k: c[k] for k in METRICAS_CLAVE} for nombre, c in candidatos.items()}
         ganador = elegir_candidato(metricas)
-        directorio = Path(cfg.model_dir)
         df = pd.read_csv(cfg.data_path)
-        paquete = construir_paquete(df, cfg.random_seed, ganador, directorio)
+        directorio = Path(cfg.model_dir)
+        directorio.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=".seleccion-", dir=directorio) as staging:
+            temporal = Path(staging)
+            paquete = preparar_paquete_del_run(
+                cfg.mlflow_tracking_uri,
+                candidatos[ganador]["run_id"],
+                df,
+                cfg.random_seed,
+                temporal,
+            )
+            verificar_contra_mlflow(paquete, candidatos[ganador])
+            decision = {
+                "regla": (
+                    "precision_validacion >= 0,20; mayor recall_validacion; "
+                    "desempate por auc_roc_validacion y luego por simplicidad"
+                ),
+                "precision_minima": PRECISION_MINIMA,
+                "semilla": cfg.random_seed,
+                "ganador": ganador,
+                "run_id_ganador": candidatos[ganador]["run_id"],
+                "umbral_congelado": paquete["umbral"],
+                "valido_produccion": False,
+                "candidatos": candidatos,
+            }
+            (temporal / DECISION_FILE).write_text(
+                json.dumps(decision, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+            publicar(temporal, directorio)
     except (KeyError, ValueError, OSError, NotImplementedError) as error:
         parser.exit(1, f"No se pudo completar la selección: {error}\n")
 
     esperado = candidatos[ganador]
-    for clave in METRICAS_CLAVE:
-        if abs(paquete["metricas_validacion"][clave] - esperado[clave]) > 1e-9:
-            parser.exit(1, f"La métrica {clave} del paquete no coincide con MLflow.\n")
-    if abs(paquete["umbral"] - esperado["umbral"]) > 1e-9:
-        parser.exit(1, "El umbral reconstruido no coincide con el de MLflow.\n")
-
-    decision = {
-        "regla": (
-            "precision_validacion >= 0,20; mayor recall_validacion; "
-            "desempate por auc_roc_validacion y luego por simplicidad"
-        ),
-        "precision_minima": PRECISION_MINIMA,
-        "ganador": ganador,
-        "umbral_congelado": paquete["umbral"],
-        "valido_produccion": False,
-        "candidatos": candidatos,
-    }
-    (directorio / DECISION_FILE).write_text(
-        json.dumps(decision, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
     print(
         f"Ganador: {ganador} | umbral congelado: {paquete['umbral']:.4f} | "
         f"recall={esperado['recall']:.3f} precision={esperado['precision']:.3f} "

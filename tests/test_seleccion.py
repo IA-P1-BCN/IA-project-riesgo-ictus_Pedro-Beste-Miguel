@@ -1,11 +1,8 @@
-"""Checks the validation-only selection rule and the frozen package of #22."""
+"""Checks the validation-only selection rule of #22."""
 
 import pytest
 
 from src import seleccion
-from src.evaluacion import elegir_umbral
-from src.paquete import cargar_paquete
-from tests.datos_sinteticos import generar_df_sintetico
 
 
 def _m(recall: float, precision: float, auc: float = 0.8) -> dict[str, float]:
@@ -53,57 +50,18 @@ def test_empate_no_resuelto_por_el_orden_lanza_error():
         seleccion.elegir_candidato(metricas, orden_simplicidad=("z",))
 
 
-def test_construir_modelo_rechaza_candidatos_desconocidos_y_red_ajustada():
-    with pytest.raises(ValueError):
-        seleccion.construir_modelo("no_existe", 42)
-    with pytest.raises(NotImplementedError):
-        seleccion.construir_modelo("red_ajustada", 42)
+def test_verificar_contra_mlflow_acepta_coincidencia_exacta():
+    metricas = {"recall": 0.5, "precision": 0.2, "f1": 0.3, "auc_roc": 0.8}
+    esperado = {**metricas, "umbral": 0.4}
+
+    seleccion.verificar_contra_mlflow({"metricas_validacion": metricas, "umbral": 0.4}, esperado)
 
 
-def test_paquete_congela_el_umbral_elegido_en_validacion(tmp_path):
-    df = generar_df_sintetico(n=300, prop_positivos=0.3)
+def test_verificar_contra_mlflow_rechaza_umbral_distinto():
+    metricas = {"recall": 0.5, "precision": 0.2, "f1": 0.3, "auc_roc": 0.8}
+    esperado = {**metricas, "umbral": 0.4}
 
-    resultado = seleccion.construir_paquete(
-        df,
-        semilla=42,
-        nombre="baseline",
-        directorio=tmp_path,
-        precision_minima=0.05,
-    )
-
-    modelo, preprocesador, config = cargar_paquete(tmp_path)
-    assert config["umbral"] == pytest.approx(resultado["umbral"])
-    assert config["umbral_elegido"] == config["umbral"]
-    assert config["particion_umbral"] == "validacion"
-    assert config["valido_produccion"] is False
-    assert 0 <= config["umbral"] <= 1
-    assert modelo is not None and preprocesador is not None
-
-
-def test_el_umbral_del_paquete_sale_solo_de_validacion(tmp_path):
-    df = generar_df_sintetico(n=300, prop_positivos=0.3)
-
-    seleccion.construir_paquete(
-        df,
-        semilla=42,
-        nombre="baseline",
-        directorio=tmp_path,
-        precision_minima=0.05,
-    )
-
-    _, _, config = cargar_paquete(tmp_path)
-    from src import datos
-    from src.train import PROP_TEST, PROP_VAL
-
-    train, validation, _ = datos.dividir(
-        df, semilla=42, prop_val=PROP_VAL, prop_test=PROP_TEST
-    )
-    # The threshold must match the one the rule gives on the same validation rows.
-    from src.preprocesado import TARGET, preprocesar
-
-    X_train, prep = preprocesar(train)
-    modelo = seleccion.construir_modelo("baseline", 42)
-    modelo.fit(X_train, train[TARGET].to_numpy())
-    prob = modelo.predict_proba(prep.transformar(validation))
-    esperado = elegir_umbral(validation[TARGET].to_numpy(), prob, 0.05)
-    assert config["umbral"] == pytest.approx(esperado)
+    with pytest.raises(ValueError, match="umbral"):
+        seleccion.verificar_contra_mlflow(
+            {"metricas_validacion": metricas, "umbral": 0.41}, esperado
+        )

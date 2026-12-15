@@ -103,6 +103,7 @@ py -3.12 -m venv .venv
 pip install -r requirements.txt
 python -m src.train --modelo baseline --config .env                  # entrenar y registrar un candidato en MLflow
 python -m src.tuning --config .env --trials 20 --n-splits 3          # ajustar la red densa y registrarlo en MLflow
+python -m src.seleccion --config .env                                # elegir el modelo entre los 6 candidatos de la semilla y congelar su umbral
 streamlit run app/streamlit_app.py   # servir la app en local
 pytest                               # tests
 ```

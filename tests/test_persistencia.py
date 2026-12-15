@@ -37,8 +37,17 @@ def test_rechaza_prediccion_o_probabilidad_invalida(tmp_path, prediction, probab
         guardar_prediccion(tmp_path / "predicciones.db", {}, prediction, probability)
 
 
-def test_rechaza_nan_en_la_entrada(tmp_path):
+@pytest.mark.parametrize("valor", [float("nan"), float("inf"), float("-inf")])
+def test_rechaza_valores_no_finitos_en_la_entrada(tmp_path, valor):
     path = tmp_path / "predicciones.db"
     with pytest.raises(ValueError):
-        guardar_prediccion(path, {"bmi": float("nan")}, 0, 0.5)
+        guardar_prediccion(path, {"bmi": valor}, 0, 0.5)
     assert not path.exists()
+
+
+def test_falla_si_el_directorio_de_la_bd_es_un_archivo(tmp_path):
+    archivo = tmp_path / "archivo"
+    archivo.write_text("no es un directorio", encoding="utf-8")
+
+    with pytest.raises(OSError):
+        guardar_prediccion(archivo / "predicciones.db", {}, 0, 0.5)

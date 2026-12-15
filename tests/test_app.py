@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from app.validacion import (
     construir_paciente,
@@ -48,9 +49,28 @@ def test_categoria_no_valida():
     assert any("gender" in error for error in errores)
 
 
-def test_binarias_solo_admiten_cero_o_uno():
-    errores = validar_paciente(_paciente(hypertension=2))
-    assert any("hypertension" in error for error in errores)
+@pytest.mark.parametrize("campo", ["hypertension", "heart_disease"])
+def test_binarias_solo_admiten_cero_o_uno(campo):
+    errores = validar_paciente(_paciente(**{campo: 2}))
+    assert any(campo in error for error in errores)
+
+
+@pytest.mark.parametrize(
+    ("campo", "valor"),
+    [
+        ("age", -0.1),
+        ("avg_glucose_level", 39.9),
+        ("avg_glucose_level", 400.1),
+        ("bmi", 70.1),
+        ("smoking_status", "fuma"),
+        ("work_type", "Autónomo"),
+        ("Residence_type", "Centro"),
+        ("ever_married", "Tal vez"),
+    ],
+)
+def test_rangos_y_categorias_invalidas(campo, valor):
+    errores = validar_paciente(_paciente(**{campo: valor}))
+    assert any(campo in error for error in errores)
 
 
 def test_construir_paciente_usa_las_columnas_del_preprocesado():

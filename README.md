@@ -16,7 +16,7 @@ precisión se hunda. También se reportan precisión, F1 y AUC-ROC.
 
 - Python **3.12** (probado con 3.12.x en Windows).
 - Git.
-- Docker (solo para la versión dockerizada).
+- Docker (solo para la versión dockerizada; ver [Despliegue](#despliegue)).
 
 ## Instalación
 
@@ -355,7 +355,42 @@ Sin sobremuestreo. Decisión, alternativas descartadas y riesgos en [ADR-001](sp
 
 ## Despliegue
 
-_Pendiente: versión dockerizada y despliegue en Render, a definir._
+### Versión dockerizada
+
+La imagen incluye la app y el paquete `modelos/paquete.zip`. Las dependencias de ejecución están en
+`requirements-app.txt` (sin TensorFlow ni MLflow). El contexto de build lo limita `.dockerignore`, de modo que no entran
+`.env`, datos ni entornos virtuales.
+
+```powershell
+# Construir la imagen (desde la raíz del proyecto, con Docker en marcha)
+docker build -t riesgo-ictus .
+
+# Ejecutar la app en http://localhost:8501 (las variables se pasan con -e; los valores son ficticios)
+docker run --rm -p 8501:8501 `
+  -e DATA_PATH=data/stroke_dataset.csv `
+  -e MODEL_DIR=modelos `
+  -e DATABASE_PATH=data/predicciones.db `
+  -e MLFLOW_TRACKING_URI=sqlite:///mlflow.db `
+  -e MLFLOW_EXPERIMENT_NAME=dummy `
+  -e RANDOM_SEED=42 `
+  riesgo-ictus
+
+# Conservar las predicciones entre ejecuciones: volumen con nombre (el dueño lo fija la imagen, usuario app uid 1000)
+docker run --rm -p 8501:8501 -v riesgo-ictus-datos:/app/data `
+  -e DATA_PATH=data/stroke_dataset.csv -e MODEL_DIR=modelos -e DATABASE_PATH=data/predicciones.db `
+  -e MLFLOW_TRACKING_URI=sqlite:///mlflow.db -e MLFLOW_EXPERIMENT_NAME=dummy -e RANDOM_SEED=42 `
+  riesgo-ictus
+```
+
+El volumen con nombre funciona en Windows y Linux. Un bind mount (`-v "${PWD}/data:/app/data"`) funciona en Docker
+Desktop, pero en Linux el directorio del host puede pertenecer a otro uid y SQLite no podría escribir.
+
+Sin estas variables, `src/config.py` falla al arrancar. Son obligatorias aunque la app no use MLflow ni el CSV.
+El contenedor corre con un usuario sin privilegios y expone un healthcheck en `/_stcore/health`.
+El test `tests/test_docker.py` construye la imagen y comprueba el healthcheck. No forma parte de `pytest` por defecto
+(es lento); para ejecutarlo: `pytest -m docker`. Se salta si Docker no está disponible.
+
+El despliegue en un servidor público (Render) sigue pendiente de decidir.
 
 ## Equipo
 

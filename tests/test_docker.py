@@ -36,15 +36,26 @@ VARIABLES_FICTICIAS = {
 
 
 def _docker(*args: str, timeout: int = 900) -> subprocess.CompletedProcess:
-    """Run a docker command and return the completed process (no exception on failure)."""
+    """Run a docker command and return the completed process (no exception on failure).
+
+    Output is decoded as UTF-8 with replacement: ``docker build`` can emit bytes
+    that the Windows locale (cp1252) cannot decode, which would leave stdout as None.
+    """
     return subprocess.run(
         ["docker", *args],
         cwd=ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=timeout,
         check=False,
     )
+
+
+def _detalle(resultado: subprocess.CompletedProcess) -> str:
+    """Return stdout and stderr of a finished docker command, for assertion messages."""
+    return f"stdout:\n{resultado.stdout}\nstderr:\n{resultado.stderr}"
 
 
 def _docker_disponible() -> bool:
@@ -68,7 +79,7 @@ def requiere_docker():
 def imagen() -> str:
     """Build the image once for the module and return its tag."""
     construccion = _docker("build", "-t", IMAGE, ".")
-    assert construccion.returncode == 0, construccion.stderr
+    assert construccion.returncode == 0, _detalle(construccion)
     return IMAGE
 
 
@@ -81,7 +92,7 @@ def test_la_imagen_llega_a_healthy(imagen):
 
     try:
         arranque = _docker(*argumentos)
-        assert arranque.returncode == 0, arranque.stderr
+        assert arranque.returncode == 0, _detalle(arranque)
 
         estado = ""
         inicio = time.monotonic()
@@ -101,7 +112,7 @@ def test_la_imagen_llega_a_healthy(imagen):
                 break
             time.sleep(5)
 
-        assert estado == "healthy", _docker("logs", nombre).stdout
+        assert estado == "healthy", _detalle(_docker("logs", nombre))
     finally:
         _docker("rm", "-f", nombre, timeout=60)
 
@@ -116,5 +127,5 @@ def test_el_paquete_carga_dentro_de_la_imagen(imagen):
         "from pathlib import Path; from src.paquete import cargar_paquete;"
         "m, p, c = cargar_paquete(Path('modelos')); print(type(m).__name__)",
     )
-    assert resultado.returncode == 0, resultado.stderr
+    assert resultado.returncode == 0, _detalle(resultado)
     assert "RegresionLogisticaRiesgo" in resultado.stdout

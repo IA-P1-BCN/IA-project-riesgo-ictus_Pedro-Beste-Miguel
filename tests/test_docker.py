@@ -1,0 +1,90 @@
+"""Smoke test of the Docker image (RF-15, #24).
+
+Builds the image, starts a container with dummy configuration passed through
+``docker run -e`` and waits until the HEALTHCHECK reports ``healthy``. The test
+is skipped when the Docker daemon is not reachable.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import time
+import uuid
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+IMAGE = "riesgo-ictus-test"
+TIMEOUT_SEGUNDOS = 180
+
+# Valores ficticios: la app solo necesita que existan; no se usan secretos.
+VARIABLES_FICTICIAS = {
+    "DATA_PATH": "data/stroke_dataset.csv",
+    "MODEL_DIR": "modelos",
+    "DATABASE_PATH": "data/predicciones.db",
+    "MLFLOW_TRACKING_URI": "sqlite:///mlflow.db",
+    "MLFLOW_EXPERIMENT_NAME": "dummy",
+    "RANDOM_SEED": "42",
+}
+
+
+def _docker(*args: str, timeout: int = 900) -> subprocess.CompletedProcess:
+    """Run a docker command and return the completed process (no exception on failure)."""
+    return subprocess.run(
+        ["docker", *args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+
+
+def _docker_disponible() -> bool:
+    """Return True if the docker CLI exists and the daemon answers."""
+    if shutil.which("docker") is None:
+        return False
+    try:
+        return _docker("info", "--format", "{{.ServerVersion}}", timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+pytestmark = pytest.mark.skipif(not _docker_disponible(), reason="Docker no disponible")
+
+
+@pytest.fixture(scope="module")
+def imagen() -> str:
+    """Build the image once for the module and return its tag."""
+    construccion = _docker("build", "-t", IMAGE, ".")
+    assert construccion.returncode == 0, construccion.stderr
+    return IMAGE
+
+
+def test_la_imagen_llega_a_healthy(imagen):
+    nombre = f"riesgo-ictus-smoke-{uuid.uuid4().hex[:8]}"
+    argumentos = ["run", "-d", "--name", nombre, "-p", "127.0.0.1::8501"]
+    for clave, valor in VARIABLES_FICTICIAS.items():
+        argumentos += ["-e", f"{clave}={valor}"]
+    argumentos.append(imagen)
+
+    try:
+        arranque = _docker(*argumentos)
+        assert arranque.returncode == 0, arranque.stderr
+
+        estado = ""
+        inicio = time.monotonic()
+        while time.monotonic() - inicio < TIMEOUT_SEGUNDOS:
+            inspeccion = _docker(
+                "inspect", "--format", "{{.State.Health.Status}}", nombre, timeout=30
+            )
+            estado = inspeccion.stdout.strip()
+            if estado in {"healthy", "unhealthy"}:
+                break
+            time.sleep(5)
+
+        assert estado == "healthy", _docker("logs", nombre).stdout
+    finally:
+        _docker("rm", "-f", nombre, timeout=60)

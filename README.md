@@ -344,8 +344,9 @@ Notas sobre la decisión:
   37 en validación. Con el ruido observado en M-02, no es concluyente; la regla se aplica tal cual.
 - El paquete se registra con `valido_produccion=False`. Se pasará a `True` solo tras la evaluación única en test
   (#25), que no se ha tocado.
-- `red_ajustada` no se puede reconstruir desde `src/seleccion.py` (falta su configuración del ajuste), así que el
-  paquete se genera solo para el ganador. Si ganara, habría que añadir ese paso.
+- El paquete del ganador se carga del artefacto `modelo/paquete.zip` de su run en MLflow; no se reentrena. Solo se
+  reescribe el umbral y se recalculan las métricas de validación. Vale para los seis candidatos, incluido el run de
+  ajuste de `red_ajustada`.
 
 ## Tratamiento del desbalance
 

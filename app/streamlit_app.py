@@ -36,17 +36,15 @@ from app.validacion import (  # noqa: E402  (import after sys.path setup)
     validar_paciente,
 )
 from src.config import cargar_config  # noqa: E402
+from src.informe import formatear_decimal  # noqa: E402
 from src.paquete import cargar_paquete  # noqa: E402
+from src.train import PRECISION_MINIMA  # noqa: E402
 
 
 @st.cache_resource(show_spinner="Cargando el modelo...")
 def cargar_modelo(directorio: str) -> tuple[Any, Any, dict[str, Any]]:
     """Load and cache the saved package (model, preprocessor, configuration)."""
     return cargar_paquete(Path(directorio))
-
-
-def _decimal(valor: float, digitos: int = 3) -> str:
-    return f"{valor:.{digitos}f}".replace(".", ",")
 
 
 def _mostrar_rendimiento_test(empaquetado: Mapping[str, Any]) -> None:
@@ -60,13 +58,16 @@ def _mostrar_rendimiento_test(empaquetado: Mapping[str, Any]) -> None:
     if not isinstance(metricas_test, Mapping) or "precision" not in metricas_test:
         return
     precision = float(metricas_test["precision"])
-    texto = f"Precisión en test: {_decimal(precision)}"
+    texto = f"Precisión en test: {formatear_decimal(precision)}"
     ic_test = empaquetado.get("ic_test")
     intervalo = ic_test.get("precision") if isinstance(ic_test, Mapping) else None
     if isinstance(intervalo, (list, tuple)) and len(intervalo) == 2:
         bajo, alto = float(intervalo[0]), float(intervalo[1])
-        texto += f" (IC 95 % bootstrap [{_decimal(bajo)}; {_decimal(alto)}])"
-    precision_minima = float(empaquetado.get("precision_minima", 0.2))
+        texto += (
+            f" (IC 95 % bootstrap [{formatear_decimal(bajo)}; "
+            f"{formatear_decimal(alto)}])"
+        )
+    precision_minima = float(empaquetado.get("precision_minima", PRECISION_MINIMA))
     if precision < precision_minima:
         minimo = f"{precision_minima * 100:g} %"
         texto += (

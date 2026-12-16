@@ -110,7 +110,6 @@ def test_aviso_precision_test_bajo_minimo_con_intervalo():
     assert "IC 95 % bootstrap [0,111; 0,221]" in aviso
     assert "mínimo del 20 %" in aviso
     assert "ADR-001, sección 5" in aviso
-    assert "PR #64" in aviso
     assert "no se presenta como garantizada" in aviso
 
 

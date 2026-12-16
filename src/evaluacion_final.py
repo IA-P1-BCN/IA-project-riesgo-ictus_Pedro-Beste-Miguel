@@ -23,7 +23,7 @@ import pandas as pd  # noqa: E402
 from src import datos  # noqa: E402
 from src.config import cargar_config  # noqa: E402
 from src.evaluacion import Metricas, evaluar, intervalo_bootstrap  # noqa: E402
-from src.informe import generar_informe  # noqa: E402
+from src.informe import formatear_decimal, generar_informe  # noqa: E402
 from src.modelos import ModeloRiesgo, RegresionLogisticaRiesgo  # noqa: E402
 from src.paquete import cargar_paquete, guardar_paquete  # noqa: E402
 from src.preprocesado import (  # noqa: E402
@@ -97,10 +97,6 @@ def seccion_variables(coeficientes: Sequence[tuple[str, float]]) -> str:
     return "\n".join(lineas)
 
 
-def _decimal(valor: float, digitos: int = 3) -> str:
-    return f"{valor:.{digitos}f}".replace(".", ",")
-
-
 def aviso_precision_test(
     resultados: Mapping[str, Metricas],
     ic: Mapping[str, Mapping[str, tuple[float, float]]] | None,
@@ -118,17 +114,16 @@ def aviso_precision_test(
     precision = float(metricas_test["precision"])
     if precision >= precision_minima:
         return None
-    detalle = _decimal(precision)
+    detalle = formatear_decimal(precision)
     intervalo = (ic or {}).get("test", {}).get("precision")
     if intervalo is not None:
         bajo, alto = intervalo
-        detalle += f"; IC 95 % bootstrap [{_decimal(bajo)}; {_decimal(alto)}]"
+        detalle += f"; IC 95 % bootstrap [{formatear_decimal(bajo)}; {formatear_decimal(alto)}]"
     minimo = f"{precision_minima * 100:g} %"
     return (
         f"**Aviso de precisión en test.** La precisión de test ({detalle}) queda "
         f"por debajo del mínimo del {minimo} fijado en ADR-001. Su aceptación está "
-        "documentada en ADR-001, sección 5 (PR #64, review aprobatoria); no se "
-        "presenta como garantizada."
+        "documentada en ADR-001, sección 5; no se presenta como garantizada."
     )
 
 

@@ -51,9 +51,14 @@ def test_umbral_congelado_en_validacion(configuracion):
     assert configuracion["precision_minima"] == pytest.approx(0.2)
 
 
-def test_pendiente_de_la_evaluacion_en_test(configuracion):
-    assert configuracion["valido_produccion"] is False
-    assert "#25" in configuracion["motivo_no_valido"]
+def test_evaluacion_en_test_completada(configuracion):
+    assert configuracion["valido_produccion"] is True
+    assert "motivo_no_valido" not in configuracion
+    assert configuracion["particion_test"] == "test"
+    metricas = configuracion["metricas_test"]
+    for clave in METRICAS_CLAVE:
+        assert clave in metricas
+    assert metricas["umbral"] == pytest.approx(configuracion["umbral"])
 
 
 def test_metricas_de_validacion_coherentes(configuracion):
@@ -79,7 +84,7 @@ def test_la_decision_coincide_con_el_paquete(configuracion, decision):
     assert decision["semilla"] == configuracion["semilla"]
     assert configuracion["run_id"] == decision["run_id_ganador"]
     assert decision["run_id_ganador"]
-    assert decision["valido_produccion"] is False
+    assert decision["valido_produccion"] is True
     assert set(decision["candidatos"]) == set(ORDEN_SIMPLICIDAD)
 
 
@@ -95,5 +100,21 @@ def test_reproduce_las_metricas_de_validacion(configuracion):
     probabilidades = modelo.predict_proba(preprocesador.transformar(validacion))
     metricas = evaluar(validacion[TARGET].to_numpy(), probabilidades, configuracion["umbral"])
     guardadas = configuracion["metricas_validacion"]
+    for clave in METRICAS_CLAVE:
+        assert metricas[clave] == pytest.approx(guardadas[clave], abs=TOLERANCIA)
+
+
+@pytest.mark.skipif(not DATA_PATH.is_file(), reason="dataset local no disponible")
+def test_reproduce_las_metricas_de_test(configuracion):
+    import pandas as pd
+
+    modelo, preprocesador, _ = cargar_paquete(MODEL_DIR)
+    df = pd.read_csv(DATA_PATH)
+    _train, _validacion, test = dividir(
+        df, semilla=configuracion["semilla"], prop_val=PROP_VAL, prop_test=PROP_TEST
+    )
+    probabilidades = modelo.predict_proba(preprocesador.transformar(test))
+    metricas = evaluar(test[TARGET].to_numpy(), probabilidades, configuracion["umbral"])
+    guardadas = configuracion["metricas_test"]
     for clave in METRICAS_CLAVE:
         assert metricas[clave] == pytest.approx(guardadas[clave], abs=TOLERANCIA)

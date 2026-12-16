@@ -51,3 +51,47 @@ Se combinan dos métodos:
 - Con pocos positivos en validación, el umbral es inestable. Se reporta la incertidumbre (intervalos o variación entre pliegues) y se usa validación cruzada.
 - Se documenta la diferencia train/test. Si supera 5 puntos en métricas clave, se explica en el informe (RF-06).
 - El umbral elegido se guarda en la configuración del paquete del modelo (`modelos/`), para que la app use el mismo valor.
+
+## Registro post-test: resultado en validación y test frente al criterio de precisión
+
+**Estado:** decisión tomada **después** de evaluar el test (#25). No modifica el criterio ni el umbral congelados.
+**Fecha:** [AAAA-MM-DD]. **Aprobada por:** [nombres]. **Revisión:** PR [#n], revisada por un miembro distinto de quien la abre.
+*Mientras falten estos campos, esta sección es un borrador y no constituye una decisión del equipo.*
+
+### 1. Criterio y modelo
+- Criterio de este ADR: precisión mínima del 20 % en validación, con el umbral elegido para maximizar el recall.
+- Modelo: `baseline` (regresión logística, `class_weight='balanced'`, semilla 42).
+- Umbral congelado: 0,6898 (#22). Se mantiene sin cambios.
+
+### 2. Resultados comparados
+
+| Partición | Umbral | Recall | Precisión | F1 | AUC-ROC | Positivos |
+|---|---|---|---|---|---|---|
+| Validación | 0,6898 | 0,568 | 0,200 | 0,296 | 0,838 | 37 |
+| Test | 0,6898 | 0,560 | 0,167 | 0,257 | 0,843 | 50 |
+
+- Test: TP 28, FP 140, FN 22, TN 807.
+- IC 95 % bootstrap de la precisión en test: [0,111; 0,221].
+
+### 3. Interpretación
+- **Validación:** la precisión es 0,200, justo en el mínimo. La regla «≥ 20 %» se cumple, pero sin margen: cualquier pequeña variación lo dejaría por debajo.
+- **Test:** la precisión es 0,167, por debajo de 0,20. Sin embargo, el IC incluye 0,20, así que los datos no permiten afirmar que la precisión real esté por debajo del objetivo. Con 50 positivos y 168 predicciones positivas, la estimación es muy incierta.
+- **Recall:** se mantiene prácticamente igual (0,568 en validación, 0,560 en test), lo que indica que el umbral se transfiere bien en esa métrica.
+- La caída de precisión entre validación y test es compatible con la variabilidad muestral. Con este tamaño muestral no se puede separar de un efecto del umbral elegido en validación.
+
+### 4. Divergencia respecto al criterio preestablecido
+- Este ADR fija el criterio para validación y no define qué ocurre si falla en test. Esa parte queda abierta y se documenta aquí.
+- En test, la precisión puntual queda 3,3 puntos porcentuales por debajo del objetivo (0,167 frente a 0,20).
+- El criterio de selección sí se aplicó tal como estaba definido: el baseline cumple en validación y es el candidato elegido.
+
+### 5. Decisión
+- Se mantienen el modelo `baseline` y el umbral 0,6898. No se ha modificado ningún parámetro después de ver el test.
+- La precisión se considera **cumplida en validación** (0,200) y **no verificada en test** (0,167, IC [0,111; 0,221]).
+- [El equipo acepta / no acepta] que el paquete se publique con esta limitación documentada. *Esta sección solo tiene validez si el equipo la aprueba explícitamente.*
+- El conjunto de test queda **agotado** para decisiones de modelo. Cualquier mejora posterior requiere un nuevo conjunto de evaluación.
+- El informe y la app deben mostrar la precisión de test con su intervalo, sin presentarla como garantizada.
+
+### 6. Limitaciones
+- 50 positivos en test: intervalos amplios en precisión y F1.
+- La selección usa un único split con semilla 42. En validación cruzada la precisión del baseline varía (0,212 ± 0,011), y en la variante anidada varía más (0,231 ± 0,064).
+- El umbral se elige en validación y no garantiza calibración en datos nuevos.

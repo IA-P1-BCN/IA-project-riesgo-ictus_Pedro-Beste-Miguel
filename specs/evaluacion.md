@@ -53,7 +53,7 @@ anidada).
   todo el train externo. Las probabilidades pueden desplazarse con el tamaño de entrenamiento, así que el umbral
   no está exactamente calibrado para el modelo externo. Es una limitación conocida de la CV anidada, no un error:
   elimina el sesgo optimista de elegir el umbral en las mismas filas, pero no garantiza la calibración. No se
-  corrige con más pliegues internos; el umbral final se elige y congela en #22.
+  corrige con más pliegues internos; el umbral final se eligió y congeló en #22.
 - **Salida**: umbral, recall, precisión, F1 y AUC-ROC por pliegue, y media ± desviación típica (muestral) entre
   pliegues.
 - **Lectura**: el AUC-ROC mide la estabilidad de la ordenación; la dispersión del umbral y del recall mide cuánto
@@ -172,7 +172,7 @@ con umbral congelado 0,6898 (recall de validación 0,568, precisión 0,200, AUC-
 candidatos, está en `modelos/seleccion.json` y en la [sección del README](../README.md#decisión-de-selección-y-umbral-congelado-e-11-22).
 La precisión del ganador está justo en el mínimo del 20 %. El paquete quedó con `valido_produccion=True` tras la
 evaluación única en test (#25). En test, la precisión (0,167) queda por debajo del 20 %, aunque su intervalo
-bootstrap incluye 0,20; la limitación se acepta y documenta en [ADR-001, sección 5](adr-001-tratamiento-desbalance.md).
+bootstrap incluye 0,20. La aceptación de esta limitación está propuesta en ADR-001 (PR #64, pendiente de aprobación).
 
 ### Evaluación final en test (E-13, #25)
 

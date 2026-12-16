@@ -16,7 +16,7 @@ precisión se hunda. También se reportan precisión, F1 y AUC-ROC.
 
 - Python **3.12** (probado con 3.12.x en Windows).
 - Git.
-- Docker (solo para la versión dockerizada).
+- Docker (solo para la versión dockerizada; ver [Despliegue](#despliegue)).
 
 ## Instalación
 
@@ -42,6 +42,7 @@ src/           preprocesado.py (preprocesado único), train.py (entrenamiento y 
 app/           streamlit_app.py (formulario de paciente y predicción)
 modelos/       modelo final, preprocesado y configuración (versionado)
 tests/         pytest (preprocesado y app)
+informe.md     informe de rendimiento generado por src/evaluacion_final.py
 specs/         requisitos y criterios de evaluación
 ```
 
@@ -53,6 +54,7 @@ python -m src.train --modelo baseline --config .env   # entrenar y registrar un 
 python -m src.validacion_cruzada                      # validación cruzada del baseline (M-02)
 python -m src.validacion_cruzada --anidado            # la misma, con umbral elegido por pliegues internos
 python -m src.tuning --config .env --trials 20        # ajustar la red densa con Optuna y registrarlo (M-03)
+python -m src.evaluacion_final --config .env --marcar-produccion  # evaluación única en test e informe.md (#25)
 mlflow ui --backend-store-uri sqlite:///mlflow.db  # ver experimentos (http://127.0.0.1:5000)
 streamlit run app/streamlit_app.py        # lanzar la app en local
 pytest                                    # tests
@@ -95,12 +97,19 @@ la diferencia es compatible con el ruido muestral, pero no puede descartarse. Ex
 [0,111; 0,221] incluye ese valor. El criterio se fijó en validación y se cumple ahí (0,200). Con tan pocos
 positivos, la precisión es la métrica más inestable del informe.
 
+**Variables más influyentes.** La regresión logística ordena las variables por el valor absoluto de su coeficiente:
+`age` (+1,77), `work_type = children` (+0,79), `work_type = Govt_job` (-0,49), `work_type = Self-employed`
+(-0,38) y `smoking_status = never smoked` (-0,32). Las numéricas están estandarizadas (efecto por desviación
+típica) y las categóricas se comparan con su categoría de referencia. La tabla completa está en
+[`informe.md`](informe.md).
+
 **Limitaciones y siguientes pasos:**
 - Validación tiene 37 positivos y el umbral depende de esa muestra. La validación cruzada (M-02) analiza esa
   estabilidad (ver abajo): la precisión se mantiene, pero el umbral y el recall varían bastante entre pliegues.
-- Las variables más influyentes y la comparación con la red neuronal quedan para los siguientes hitos.
+- La comparación con la red neuronal está en [Experimentos: cinco candidatos](#experimentos-cinco-candidatos-e-09).
 
-_Pendiente: resultados de la red neuronal (E-05) y comparación con el baseline para elegir el modelo final._
+El modelo final y su umbral se evaluaron una sola vez en test tras la selección (#25). El informe generado con el
+paquete congelado está en [`informe.md`](informe.md).
 
 ### Validación cruzada del baseline (M-02)
 
@@ -342,8 +351,8 @@ Notas sobre la decisión:
   variación de la muestra lo dejaría fuera. Es un límite a tener en cuenta en el informe.
 - La diferencia de recall con `red_pequena` (0,568 frente a 0,432) equivale a 21 frente a 16 positivos detectados de
   37 en validación. Con el ruido observado en M-02, no es concluyente; la regla se aplica tal cual.
-- El paquete se registra con `valido_produccion=False`. Se pasará a `True` solo tras la evaluación única en test
-  (#25), que no se ha tocado.
+- El paquete quedó con `valido_produccion=True` tras la evaluación única en test (#25). El test solo se usó para
+  medir, no para elegir modelo ni umbral.
 - El paquete del ganador se carga del artefacto `modelo/paquete.zip` de su run en MLflow; no se reentrena. Solo se
   reescribe el umbral y se recalculan las métricas de validación. Vale para los seis candidatos, incluido el run de
   ajuste de `red_ajustada`.
@@ -355,7 +364,42 @@ Sin sobremuestreo. Decisión, alternativas descartadas y riesgos en [ADR-001](sp
 
 ## Despliegue
 
-_Pendiente: versión dockerizada y despliegue en Render, a definir._
+### Versión dockerizada
+
+La imagen incluye la app y el paquete `modelos/paquete.zip`. Las dependencias de ejecución están en
+`requirements-app.txt` (sin TensorFlow ni MLflow). El contexto de build lo limita `.dockerignore`, de modo que no entran
+`.env`, datos ni entornos virtuales.
+
+```powershell
+# Construir la imagen (desde la raíz del proyecto, con Docker en marcha)
+docker build -t riesgo-ictus .
+
+# Ejecutar la app en http://localhost:8501 (las variables se pasan con -e; los valores son ficticios)
+docker run --rm -p 8501:8501 `
+  -e DATA_PATH=data/stroke_dataset.csv `
+  -e MODEL_DIR=modelos `
+  -e DATABASE_PATH=data/predicciones.db `
+  -e MLFLOW_TRACKING_URI=sqlite:///mlflow.db `
+  -e MLFLOW_EXPERIMENT_NAME=dummy `
+  -e RANDOM_SEED=42 `
+  riesgo-ictus
+
+# Conservar las predicciones entre ejecuciones: volumen con nombre (el dueño lo fija la imagen, usuario app uid 1000)
+docker run --rm -p 8501:8501 -v riesgo-ictus-datos:/app/data `
+  -e DATA_PATH=data/stroke_dataset.csv -e MODEL_DIR=modelos -e DATABASE_PATH=data/predicciones.db `
+  -e MLFLOW_TRACKING_URI=sqlite:///mlflow.db -e MLFLOW_EXPERIMENT_NAME=dummy -e RANDOM_SEED=42 `
+  riesgo-ictus
+```
+
+El volumen con nombre funciona en Windows y Linux. Un bind mount (`-v "${PWD}/data:/app/data"`) funciona en Docker
+Desktop, pero en Linux el directorio del host puede pertenecer a otro uid y SQLite no podría escribir.
+
+Sin estas variables, `src/config.py` falla al arrancar. Son obligatorias aunque la app no use MLflow ni el CSV.
+El contenedor corre con un usuario sin privilegios y expone un healthcheck en `/_stcore/health`.
+El test `tests/test_docker.py` construye la imagen y comprueba el healthcheck. No forma parte de `pytest` por defecto
+(es lento); para ejecutarlo: `pytest -m docker`. Se salta si Docker no está disponible.
+
+El despliegue en un servidor público (Render) sigue pendiente de decidir.
 
 ## Equipo
 

@@ -1,0 +1,11 @@
+# Lista blanca: se excluye todo el contexto y solo se incluye lo que necesita la app.
+# Así no entran por accidente .env, .git, .venv, mlruns/, mlflow.db, data/ ni notebooks/.
+*
+!app/
+!src/
+!modelos/
+!requirements-app.txt
+
+# Cachés de Python dentro de las carpetas incluidas
+**/__pycache__/
+**/*.pyc

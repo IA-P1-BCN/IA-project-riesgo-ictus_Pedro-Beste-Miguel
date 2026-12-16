@@ -5,7 +5,7 @@
   "ganador": "baseline",
   "run_id_ganador": "21a7e2715a29406e95c3bcad946ff752",
   "umbral_congelado": 0.6898240160998683,
-  "valido_produccion": false,
+  "valido_produccion": true,
   "candidatos": {
     "baseline": {
       "recall": 0.5675675675675675,

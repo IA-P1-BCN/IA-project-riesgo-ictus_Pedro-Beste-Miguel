@@ -170,5 +170,19 @@ El candidato ajustado se compara con los cinco candidatos bajo la misma regla de
 Se aplica la regla de este documento a los seis candidatos, solo con métricas de validación. Ganador: `baseline`,
 con umbral congelado 0,6898 (recall de validación 0,568, precisión 0,200, AUC-ROC 0,838). La decisión, con todos los
 candidatos, está en `modelos/seleccion.json` y en la [sección del README](../README.md#decisión-de-selección-y-umbral-congelado-e-11-22).
-La precisión del ganador está justo en el mínimo del 20 %. El paquete se registra con `valido_produccion=False`
-hasta la evaluación única en test (#25).
+La precisión del ganador está justo en el mínimo del 20 %. El paquete quedó con `valido_produccion=True` tras la
+evaluación única en test (#25).
+
+### Evaluación final en test (E-13, #25)
+
+El modelo y el umbral del paquete se evalúan una sola vez en test, sin reentrenar ni elegir nada. El comando carga
+`modelos/paquete.zip`, aplica el umbral congelado y escribe `informe.md`:
+
+```bash
+python -m src.evaluacion_final --config .env --marcar-produccion
+```
+
+El informe incluye recall, precisión, F1, AUC-ROC, matriz de confusión, intervalos bootstrap, la diferencia
+train/test y las variables más influyentes. Tras la evaluación, el paquete queda con `valido_produccion=True`.
+Resultado: recall 0,560, precisión 0,167, F1 0,257, AUC-ROC 0,843; TN 807, FP 140, FN 22, TP 28. El recall de test
+es 5,5 puntos inferior al de train (alarma RF-06), pero el IC bootstrap de la diferencia incluye el 0.

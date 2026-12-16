@@ -1,0 +1,10 @@
+# Dependencias mínimas para ejecutar la app en Docker (sin entrenamiento, MLflow ni Keras).
+# Versiones fijadas con `pip freeze` del entorno de entrenamiento: el paquete del modelo
+# es un pickle y debe cargarse con las mismas versiones de scikit-learn, numpy y pandas.
+# Mantener sincronizado con requirements.txt al actualizar dependencias.
+
+pandas==2.3.3
+numpy==2.2.6
+scikit-learn==1.7.2
+streamlit==1.68.0
+python-dotenv==1.2.4

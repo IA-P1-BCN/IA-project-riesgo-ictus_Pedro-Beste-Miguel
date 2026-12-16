@@ -1,0 +1,17 @@
+# Dependencias para ejecutar la suite de tests en CI (sin notebooks, jupyter, seaborn ni imbalanced-learn).
+# Versiones fijadas con `pip freeze` del entorno de entrenamiento (Python 3.12), las mismas que
+# requirements.txt para los paquetes compartidos. Mantener sincronizado con requirements.txt.
+# scipy no se declara: entra como dependencia transitiva de scikit-learn y mlflow.
+
+pandas==2.3.3
+numpy==2.2.6
+scikit-learn==1.7.2
+streamlit==1.68.0
+python-dotenv==1.2.4
+
+tensorflow==2.20.0
+keras==3.16.0
+mlflow==3.18.1
+optuna==4.9.0
+matplotlib==3.11.2
+pytest==9.2.0

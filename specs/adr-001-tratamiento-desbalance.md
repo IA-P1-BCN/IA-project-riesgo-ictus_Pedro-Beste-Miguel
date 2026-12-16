@@ -55,7 +55,7 @@ Se combinan dos métodos:
 ## Registro post-test: resultado en validación y test frente al criterio de precisión
 
 **Estado:** decisión post-test aprobada (review aprobatoria de la PR #64). Se tomó **después** de evaluar el test (#25) y no modifica el criterio ni el umbral congelados.
-**Fecha:** 2026-12-16. **Aprobada por:** Pedro (`PDguezPgr`), review aprobatoria del 2026-12-16 en la PR #64: https://github.com/IA-P1-BCN/IA-project-riesgo-ictus_Pedro-Beste-Miguel/pull/64#pullrequestreview-6372128663. **Revisión:** PR #64.
+**Fecha:** 2026-12-16. **Aprobada por:** Pedro (`PDguezPgr`), review aprobatoria del 2026-12-16 en la PR #64: https://github.com/IA-P1-BCN/IA-project-riesgo-ictus_Pedro-Beste-Miguel/pull/64#pullrequestreview-6372171699. **Revisión:** PR #64.
 *La aprobación de esta decisión queda formalizada con la review aprobatoria de la PR #64.*
 
 ### 1. Criterio y modelo

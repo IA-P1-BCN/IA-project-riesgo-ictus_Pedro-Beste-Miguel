@@ -20,7 +20,9 @@ más un informe de rendimiento que justifique si el modelo se puede dar por buen
 2. **Diferencia train/test > 5 puntos** en métricas clave = señal de alarma: explicarla en el informe, no
    maquillarla.
 3. **Desbalance** tratado de forma explícita (`class_weight`, sobremuestreo dentro del pipeline de train
-   solamente, o ajuste del umbral) y justificado. Nunca sobremuestrear antes del split. *Estrategia pendiente de decidir por el equipo.*
+   solamente, o ajuste del umbral) y justificado. Nunca sobremuestrear antes del split. Decidido en
+   `specs/adr-001-tratamiento-desbalance.md`: `class_weight='balanced'` más ajuste del umbral con precisión
+   mínima del 20 %, sin sobremuestreo ni submuestreo.
 4. **Regularización**: Dropout, EarlyStopping, L2 cuando proceda; curvas de pérdida guardadas.
 5. **MLflow**: mínimo 5 experimentos. Mismas métricas en todos. Cada run guarda parámetros, métricas y el
    paquete del modelo (modelo + preprocesado + configuración). En los estudios de ajuste, el run padre guarda el

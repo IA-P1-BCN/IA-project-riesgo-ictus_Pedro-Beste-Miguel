@@ -53,7 +53,7 @@ anidada).
   todo el train externo. Las probabilidades pueden desplazarse con el tamaño de entrenamiento, así que el umbral
   no está exactamente calibrado para el modelo externo. Es una limitación conocida de la CV anidada, no un error:
   elimina el sesgo optimista de elegir el umbral en las mismas filas, pero no garantiza la calibración. No se
-  corrige con más pliegues internos; el umbral final se elige y congela en #22.
+  corrige con más pliegues internos; el umbral final se eligió y congeló en #22.
 - **Salida**: umbral, recall, precisión, F1 y AUC-ROC por pliegue, y media ± desviación típica (muestral) entre
   pliegues.
 - **Lectura**: el AUC-ROC mide la estabilidad de la ordenación; la dispersión del umbral y del recall mide cuánto
@@ -138,8 +138,8 @@ regla del README y la #22. Las métricas con umbral fijo 0,5 quedan en el run de
 del [README](../README.md#experimentos-cinco-candidatos-e-09). Los `run_id` son locales (`mlflow.db` no se
 versiona); los comandos y la semilla permiten reproducir cada run. La fila del `baseline` coincide con la de
 validación del informe del README, lo que confirma la consistencia de la configuración. Los cinco paquetes se
-registraron con `valido_produccion=False` hasta que #22 elija y congele el umbral. No se elige ganador aquí: la
-decisión es de #22.
+registraron con `valido_produccion=False`; solo el paquete final de `modelos/` se marca válido (#25). No se elige
+ganador aquí: la decisión es de #22.
 
 ### Ajuste de hiperparámetros (M-03)
 
@@ -156,7 +156,7 @@ optimista para ordenar configuraciones, igual que en la validación cruzada del 
 Cada estudio se registra en MLflow en el experimento `<MLFLOW_EXPERIMENT_NAME>_tuning` (`riesgo_ictus_tuning` con
 el `.env` de ejemplo): un run padre por estudio, runs anidados por trial con parámetros y métricas `*_oof`, y el
 paquete `modelo/paquete.zip` más `mejor_config.json` en el padre. El paquete se registra con
-`valido_produccion=False` hasta que #22 elija y congele el umbral. Comando:
+`valido_produccion=False`, como los candidatos. Comando:
 
 ```bash
 python -m src.tuning --config .env --trials 20 --n-splits 3 --estudio m03-optuna
@@ -171,7 +171,9 @@ Se aplica la regla de este documento a los seis candidatos, solo con métricas d
 con umbral congelado 0,6898 (recall de validación 0,568, precisión 0,200, AUC-ROC 0,838). La decisión, con todos los
 candidatos, está en `modelos/seleccion.json` y en la [sección del README](../README.md#decisión-de-selección-y-umbral-congelado-e-11-22).
 La precisión del ganador está justo en el mínimo del 20 %. El paquete quedó con `valido_produccion=True` tras la
-evaluación única en test (#25).
+evaluación única en test (#25). En test, la precisión (0,167) queda por debajo del 20 %, aunque su intervalo
+bootstrap incluye 0,20. La aceptación de esta limitación queda formalizada en
+[ADR-001, sección 5](adr-001-tratamiento-desbalance.md) (PR #64, review aprobatoria).
 
 ### Evaluación final en test (E-13, #25)
 

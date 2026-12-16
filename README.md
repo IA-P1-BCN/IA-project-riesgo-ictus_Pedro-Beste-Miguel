@@ -216,8 +216,8 @@ para consultarlos: `mlflow ui --backend-store-uri sqlite:///mlflow.db`.
 
 La tabla principal usa el **umbral elegido en validación** con la precisión mínima del 20 %, que es el que aplica
 la regla de elección y la #22. **Aquí no se elige ganador**: la decisión es de #22. Los cinco runs se registraron
-con `valido_produccion=False`; el umbral del paquete sigue fijado en 0,5 hasta que #22 elija y congele el
-definitivo.
+con `valido_produccion=False`. El paquete final (umbral 0,6898) es el único marcado como válido, tras la evaluación
+en test (#25).
 
 ### Referencia con umbral fijo 0,5
 
@@ -267,7 +267,7 @@ python -m src.tuning --config .env --trials 20 --n-splits 3 --estudio m03-optuna
 El estudio se registra en el experimento de MLflow `<MLFLOW_EXPERIMENT_NAME>_tuning` (`riesgo_ictus_tuning` con el
 `.env` de ejemplo). El run padre guarda la mejor configuración, `modelo/paquete.zip` y `mejor_config.json`; cada
 trial queda como run anidado con sus parámetros y métricas `*_oof`. Igual que los cinco candidatos, el paquete se
-registra con `valido_produccion=False` hasta que #22 elija y congele el umbral.
+registra con `valido_produccion=False`.
 
 ### Resultado del estudio
 
@@ -302,7 +302,7 @@ Métricas de validación del candidato reentrenado con todo el split de train, c
 
 El candidato ajustado tiene la **precisión más alta** de los seis (0,237), pero su recall (0,378) queda por debajo
 de `red_pequena` (0,432) y del `baseline` (0,568). Con la regla de elección del README, no ganaría; la decisión
-final es de #22. Como el resto de candidatos, se registró con `valido_produccion=False` y el test no se tocó.
+final es de #22. Como el resto de candidatos, se registró con `valido_produccion=False`; el test no se usó para medirlo.
 
 ## Regla de elección del modelo
 
@@ -353,6 +353,9 @@ Notas sobre la decisión:
   37 en validación. Con el ruido observado en M-02, no es concluyente; la regla se aplica tal cual.
 - El paquete quedó con `valido_produccion=True` tras la evaluación única en test (#25). El test solo se usó para
   medir, no para elegir modelo ni umbral.
+- La precisión en test (0,167) queda por debajo del 20 %, aunque su intervalo bootstrap incluye 0,20. La
+  aceptación de esta limitación queda formalizada en [ADR-001, sección 5](specs/adr-001-tratamiento-desbalance.md)
+  (PR #64, review aprobatoria).
 - El paquete del ganador se carga del artefacto `modelo/paquete.zip` de su run en MLflow; no se reentrena. Solo se
   reescribe el umbral y se recalculan las métricas de validación. Vale para los seis candidatos, incluido el run de
   ajuste de `red_ajustada`.

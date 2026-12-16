@@ -53,7 +53,7 @@ jobs:
 
       # test_docker.py solo usa la librería estándar y pytest: no hace falta instalar el proyecto.
       - name: Instalar pytest
-        run: pip install "pytest>=8.0"
+        run: pip install "pytest==9.2.0"
 
       - name: Test de humo de la imagen Docker
         run: pytest -q -m docker tests/test_docker.py

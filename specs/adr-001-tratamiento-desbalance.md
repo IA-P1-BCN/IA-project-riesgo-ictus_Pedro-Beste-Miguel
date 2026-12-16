@@ -54,9 +54,9 @@ Se combinan dos métodos:
 
 ## Registro post-test: resultado en validación y test frente al criterio de precisión
 
-**Estado:** decisión tomada **después** de evaluar el test (#25). No modifica el criterio ni el umbral congelados.
-**Fecha:** 2026-12-16. **Aprobada por:** pendiente de aprobación por un miembro del equipo distinto de quien abre la PR (#64). **Revisión:** PR #64.
-*El equipo acepta la limitación descrita en esta sección. Los nombres de quien aprueba se completan al aprobar la PR.*
+**Estado:** decisión post-test propuesta, pendiente de aprobación. Se tomó **después** de evaluar el test (#25) y no modifica el criterio ni el umbral congelados.
+**Fecha:** 2026-12-16. **Aprobada por:** pendiente; se completa con la review aprobatoria de la PR #64 (nombre, fecha y referencia a la review). **Revisión:** PR #64.
+*Se propone que el equipo acepte la limitación descrita en esta sección. La aceptación se formaliza con la review aprobatoria de la PR #64.*
 
 ### 1. Criterio y modelo
 - Criterio de este ADR: precisión mínima del 20 % en validación, con el umbral elegido para maximizar el recall.
@@ -87,7 +87,7 @@ Se combinan dos métodos:
 ### 5. Decisión
 - Se mantienen el modelo `baseline` y el umbral 0,6898. No se ha modificado ningún parámetro después de ver el test.
 - La precisión se considera **cumplida en validación** (0,200) y **no verificada en test** (0,167, IC [0,111; 0,221]).
-- **El equipo acepta** que el paquete se publique con esta limitación documentada.
+- Se propone que el equipo acepte que el paquete se publique con esta limitación documentada. La aceptación se formaliza con la review aprobatoria de la PR #64.
 - El conjunto de test queda **agotado** para decisiones de modelo. Cualquier mejora posterior requiere un nuevo conjunto de evaluación.
 - El informe y la app deben mostrar la precisión de test con su intervalo, sin presentarla como garantizada.
 

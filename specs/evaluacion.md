@@ -172,7 +172,8 @@ con umbral congelado 0,6898 (recall de validación 0,568, precisión 0,200, AUC-
 candidatos, está en `modelos/seleccion.json` y en la [sección del README](../README.md#decisión-de-selección-y-umbral-congelado-e-11-22).
 La precisión del ganador está justo en el mínimo del 20 %. El paquete quedó con `valido_produccion=True` tras la
 evaluación única en test (#25). En test, la precisión (0,167) queda por debajo del 20 %, aunque su intervalo
-bootstrap incluye 0,20. La aceptación de esta limitación está propuesta en ADR-001 (PR #64, pendiente de aprobación).
+bootstrap incluye 0,20. La aceptación de esta limitación queda formalizada en
+[ADR-001, sección 5](adr-001-tratamiento-desbalance.md) (PR #64, review aprobatoria).
 
 ### Evaluación final en test (E-13, #25)
 

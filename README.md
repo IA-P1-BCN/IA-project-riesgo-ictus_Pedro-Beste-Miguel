@@ -354,7 +354,8 @@ Notas sobre la decisión:
 - El paquete quedó con `valido_produccion=True` tras la evaluación única en test (#25). El test solo se usó para
   medir, no para elegir modelo ni umbral.
 - La precisión en test (0,167) queda por debajo del 20 %, aunque su intervalo bootstrap incluye 0,20. La
-  aceptación de esta limitación está propuesta en ADR-001 (PR #64, pendiente de aprobación).
+  aceptación de esta limitación queda formalizada en [ADR-001, sección 5](specs/adr-001-tratamiento-desbalance.md)
+  (PR #64, review aprobatoria).
 - El paquete del ganador se carga del artefacto `modelo/paquete.zip` de su run en MLflow; no se reentrena. Solo se
   reescribe el umbral y se recalculan las métricas de validación. Vale para los seis candidatos, incluido el run de
   ajuste de `red_ajustada`.

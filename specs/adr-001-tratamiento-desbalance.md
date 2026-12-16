@@ -55,7 +55,7 @@ Se combinan dos métodos:
 ## Registro post-test: resultado en validación y test frente al criterio de precisión
 
 **Estado:** decisión post-test propuesta, pendiente de aprobación. Se tomó **después** de evaluar el test (#25) y no modifica el criterio ni el umbral congelados.
-**Fecha:** 2026-12-16. **Aprobada por:** pendiente; se completa con la review aprobatoria de la PR #64 (nombre, fecha y referencia a la review). **Revisión:** PR #64.
+**Fecha:** 2026-12-16. **Aprobada por:** Pedro (`PDguezPgr`). Fecha y referencia a la review: pendientes de la review aprobatoria de la PR #64. **Revisión:** PR #64.
 *Se propone que el equipo acepte la limitación descrita en esta sección. La aceptación se formaliza con la review aprobatoria de la PR #64.*
 
 ### 1. Criterio y modelo

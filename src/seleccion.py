@@ -50,8 +50,8 @@ ORDEN_SIMPLICIDAD: tuple[str, ...] = (
     "src.experimentos:red_sin_pesos",
 )
 MOTIVO_NO_VALIDO = (
-    "Umbral elegido en validación (#22) y congelado; pendiente de la evaluación única "
-    "en test (#25)."
+    "Umbral elegido en validación (#22) y congelado; falta ejecutar la evaluación final en test "
+    "(python -m src.evaluacion_final --marcar-produccion)."
 )
 METRICAS_CLAVE = ("recall", "precision", "f1", "auc_roc")
 TOLERANCIA = 1e-9

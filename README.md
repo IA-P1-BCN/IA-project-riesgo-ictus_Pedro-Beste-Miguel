@@ -267,7 +267,7 @@ python -m src.tuning --config .env --trials 20 --n-splits 3 --estudio m03-optuna
 El estudio se registra en el experimento de MLflow `<MLFLOW_EXPERIMENT_NAME>_tuning` (`riesgo_ictus_tuning` con el
 `.env` de ejemplo). El run padre guarda la mejor configuración, `modelo/paquete.zip` y `mejor_config.json`; cada
 trial queda como run anidado con sus parámetros y métricas `*_oof`. Igual que los cinco candidatos, el paquete se
-registra con `valido_produccion=False`, como los candidatos de la tabla.
+registra con `valido_produccion=False`.
 
 ### Resultado del estudio
 
@@ -353,6 +353,8 @@ Notas sobre la decisión:
   37 en validación. Con el ruido observado en M-02, no es concluyente; la regla se aplica tal cual.
 - El paquete quedó con `valido_produccion=True` tras la evaluación única en test (#25). El test solo se usó para
   medir, no para elegir modelo ni umbral.
+- La precisión en test (0,167) queda por debajo del 20 %, aunque su intervalo bootstrap incluye 0,20. Esta
+  limitación se acepta y documenta en [ADR-001, sección 5](specs/adr-001-tratamiento-desbalance.md).
 - El paquete del ganador se carga del artefacto `modelo/paquete.zip` de su run en MLflow; no se reentrena. Solo se
   reescribe el umbral y se recalculan las métricas de validación. Vale para los seis candidatos, incluido el run de
   ajuste de `red_ajustada`.

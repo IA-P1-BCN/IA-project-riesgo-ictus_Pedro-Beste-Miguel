@@ -11,6 +11,7 @@ the threshold stored in the package.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import sqlite3
 import sys
 from pathlib import Path
@@ -42,6 +43,40 @@ from src.paquete import cargar_paquete  # noqa: E402
 def cargar_modelo(directorio: str) -> tuple[Any, Any, dict[str, Any]]:
     """Load and cache the saved package (model, preprocessor, configuration)."""
     return cargar_paquete(Path(directorio))
+
+
+def _decimal(valor: float, digitos: int = 3) -> str:
+    return f"{valor:.{digitos}f}".replace(".", ",")
+
+
+def _mostrar_rendimiento_test(empaquetado: Mapping[str, Any]) -> None:
+    """Show test precision with its bootstrap interval, when recorded.
+
+    The result is an estimate, never a guarantee: ADR-001, section 5 accepts
+    the limitation and requires showing the precision and its interval.
+    Packages without ``metricas_test`` are left unchanged.
+    """
+    metricas_test = empaquetado.get("metricas_test")
+    if not isinstance(metricas_test, Mapping) or "precision" not in metricas_test:
+        return
+    precision = float(metricas_test["precision"])
+    texto = f"Precisión en test: {_decimal(precision)}"
+    ic_test = empaquetado.get("ic_test")
+    intervalo = ic_test.get("precision") if isinstance(ic_test, Mapping) else None
+    if isinstance(intervalo, (list, tuple)) and len(intervalo) == 2:
+        bajo, alto = float(intervalo[0]), float(intervalo[1])
+        texto += f" (IC 95 % bootstrap [{_decimal(bajo)}; {_decimal(alto)}])"
+    precision_minima = float(empaquetado.get("precision_minima", 0.2))
+    if precision < precision_minima:
+        minimo = f"{precision_minima * 100:g} %"
+        texto += (
+            f". Queda por debajo del mínimo del {minimo}: su aceptación está "
+            "documentada en ADR-001, sección 5, y no se garantiza este "
+            "rendimiento en datos nuevos."
+        )
+    else:
+        texto += ". No se garantiza este rendimiento en datos nuevos (ADR-001, sección 5)."
+    st.info(texto)
 
 
 def _preguntar_paciente() -> dict[str, Any]:
@@ -121,6 +156,7 @@ def main() -> None:
             "Modelo no validado para producción. "
             f"{empaquetado.get('motivo_no_valido', 'Sin trazabilidad de validación.')}"
         )
+    _mostrar_rendimiento_test(empaquetado)
 
     datos = _preguntar_paciente()
     if not datos:

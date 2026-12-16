@@ -109,7 +109,8 @@ típica) y las categóricas se comparan con su categoría de referencia. La tabl
 - La comparación con la red neuronal está en [Experimentos: cinco candidatos](#experimentos-cinco-candidatos-e-09).
 
 El modelo final y su umbral se evaluaron una sola vez en test tras la selección (#25). El informe generado con el
-paquete congelado está en [`informe.md`](informe.md).
+paquete congelado está en [`informe.md`](informe.md); incluye un aviso explícito de la precisión de test y la app
+muestra esa precisión con su intervalo de confianza, sin presentarla como garantizada.
 
 ### Validación cruzada del baseline (M-02)
 

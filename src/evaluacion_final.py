@@ -32,7 +32,7 @@ from src.preprocesado import (  # noqa: E402
     TARGET,
     Preprocesador,
 )
-from src.train import PROP_TEST, PROP_VAL  # noqa: E402
+from src.train import PRECISION_MINIMA, PROP_TEST, PROP_VAL  # noqa: E402
 
 INFORME_POR_DEFECTO = "informe.md"
 VARIABLES_POR_DEFECTO = 10
@@ -97,15 +97,55 @@ def seccion_variables(coeficientes: Sequence[tuple[str, float]]) -> str:
     return "\n".join(lineas)
 
 
+def _decimal(valor: float, digitos: int = 3) -> str:
+    return f"{valor:.{digitos}f}".replace(".", ",")
+
+
+def aviso_precision_test(
+    resultados: Mapping[str, Metricas],
+    ic: Mapping[str, Mapping[str, tuple[float, float]]] | None,
+    precision_minima: float,
+) -> str | None:
+    """Return a Markdown warning if test precision is below the minimum.
+
+    The warning reports the test precision, with its bootstrap interval when
+    available, and states that the accepted limitation is documented in
+    ADR-001, section 5. It is informative only: nothing is refitted or chosen.
+    """
+    metricas_test = resultados.get("test")
+    if metricas_test is None:
+        return None
+    precision = float(metricas_test["precision"])
+    if precision >= precision_minima:
+        return None
+    detalle = _decimal(precision)
+    intervalo = (ic or {}).get("test", {}).get("precision")
+    if intervalo is not None:
+        bajo, alto = intervalo
+        detalle += f"; IC 95 % bootstrap [{_decimal(bajo)}; {_decimal(alto)}]"
+    minimo = f"{precision_minima * 100:g} %"
+    return (
+        f"**Aviso de precisión en test.** La precisión de test ({detalle}) queda "
+        f"por debajo del mínimo del {minimo} fijado en ADR-001. Su aceptación está "
+        "documentada en ADR-001, sección 5 (PR #64, review aprobatoria); no se "
+        "presenta como garantizada."
+    )
+
+
 def generar_informe_final(
     resultados: Mapping[str, Metricas],
     *,
     coeficientes: Sequence[tuple[str, float]] | None = None,
     ic: Mapping[str, Mapping[str, tuple[float, float]]] | None = None,
+    precision_minima: float | None = None,
     titulo: str | None = "Informe de rendimiento del modelo final",
 ) -> str:
-    """Render the metrics report and, when given, the influential variables."""
+    """Render the metrics report, the precision warning and the variables."""
     texto = generar_informe(resultados, ic=ic, titulo=titulo)
+    if precision_minima is not None:
+        aviso = aviso_precision_test(resultados, ic, precision_minima)
+        if aviso:
+            texto = texto.rstrip("\n") + "\n\n" + aviso + "\n"
     if coeficientes:
         texto = texto.rstrip("\n") + "\n\n" + seccion_variables(coeficientes) + "\n"
     return texto
@@ -114,12 +154,16 @@ def generar_informe_final(
 def marcar_valido_produccion(
     directorio: Path,
     metricas_test: Metricas,
+    *,
+    ic_test: Mapping[str, tuple[float, float]] | None = None,
 ) -> dict[str, Any]:
     """Mark the frozen package as valid for production and record the test metrics.
 
     The fitted model and preprocessor are kept; only the configuration changes.
-    The selection record (``seleccion.json``) is updated too, so both artefacts
-    agree on whether the model can go to production.
+    When given, the bootstrap intervals of the test metrics are stored as
+    ``ic_test`` so the app can show the precision uncertainty. The selection
+    record (``seleccion.json``) is updated too, so both artefacts agree on
+    whether the model can go to production.
     """
     modelo, preprocesador, configuracion = cargar_paquete(directorio)
     configuracion = {
@@ -128,6 +172,13 @@ def marcar_valido_produccion(
         "particion_test": "test",
         "metricas_test": dict(metricas_test),
     }
+    if ic_test is not None:
+        configuracion["ic_test"] = {
+            metrica: [float(bajo), float(alto)]
+            for metrica, (bajo, alto) in ic_test.items()
+        }
+    else:
+        configuracion.pop("ic_test", None)
     configuracion.pop("motivo_no_valido", None)
     guardar_paquete(directorio, modelo, preprocesador, configuracion)
     decision_path = directorio / DECISION_FILE
@@ -180,16 +231,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             test[TARGET].to_numpy(), probabilidades_test, umbral, semilla=semilla
         )
         coeficientes = coeficientes_ordenados(modelo, preprocesador)
+        precision_minima = float(
+            configuracion.get("precision_minima", PRECISION_MINIMA)
+        )
         texto = generar_informe_final(
             {"train": metricas_train, "test": metricas_test},
             coeficientes=coeficientes,
             ic={"test": ic},
+            precision_minima=precision_minima,
         )
         salida = Path(args.salida)
         salida.parent.mkdir(parents=True, exist_ok=True)
         salida.write_text(texto, encoding="utf-8")
         if args.marcar_produccion:
-            marcar_valido_produccion(directorio, metricas_test)
+            marcar_valido_produccion(directorio, metricas_test, ic_test=ic)
     except (KeyError, ValueError, OSError) as error:
         parser.exit(1, f"No se pudo completar la evaluación final: {error}\n")
 

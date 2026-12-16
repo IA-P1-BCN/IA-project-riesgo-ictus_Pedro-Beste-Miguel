@@ -26,6 +26,8 @@ Umbral de decisión: **0,6898** (elegido en validación).
 - F1: -0,017 (dentro del margen de 5 puntos).
 - AUC-ROC: -0,004 (dentro del margen de 5 puntos).
 
+**Aviso de precisión en test.** La precisión de test (0,167; IC 95 % bootstrap [0,111; 0,221]) queda por debajo del mínimo del 20 % fijado en ADR-001. Su aceptación está documentada en ADR-001, sección 5 (PR #64, review aprobatoria); no se presenta como garantizada.
+
 **Variables más influyentes (regresión logística).**
 
 Coeficientes ordenados por valor absoluto. Las variables numéricas están estandarizadas (efecto por desviación típica); las categóricas se comparan con su categoría de referencia.

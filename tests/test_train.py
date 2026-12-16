@@ -47,7 +47,7 @@ def test_train_logs_validation_and_preserves_final_model(tmp_path, monkeypatch):
         _, _, metadata = cargar_paquete(package)
         assert metadata["umbral"] == 0.5
         assert metadata["valido_produccion"] is False
-        assert "#22" in metadata["motivo_no_valido"]
+        assert "ADR-001" in metadata["motivo_no_valido"]
         return "run-1"
 
     monkeypatch.setattr(train, "evaluar", evaluate)

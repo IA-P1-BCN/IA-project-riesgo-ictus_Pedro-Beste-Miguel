@@ -136,10 +136,13 @@ def _baseline_report(config_path: Path | None) -> None:
 ModelFactory = Callable[[int], ModeloRiesgo]
 INITIAL_THRESHOLD = 0.5
 METRICAS_UMBRAL_ELEGIDO = ("recall", "precision", "f1", "auc_roc")
-# Packages keep the fixed 0.5 threshold until #22 chooses and freezes it under ADR-001, so
-# they are flagged as not valid for production. The app shows this flag to the user.
+# Candidate packages keep the fixed 0.5 threshold and are flagged as not valid for production.
+# Only the final package in modelos/ is marked valid, after the single test evaluation (#25).
+# The app shows this flag to the user.
 VALIDO_PRODUCCION = False
-MOTIVO_NO_VALIDO = "Umbral fijo de 0,5 sin elegir ni congelar según ADR-001. Pendiente de #22."
+MOTIVO_NO_VALIDO = (
+    "Umbral fijo de 0,5 sin elegir ni congelar según ADR-001; candidato no válido para producción."
+)
 
 
 def entrenar(config: Config, model_name: str, factory: ModelFactory) -> str:

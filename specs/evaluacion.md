@@ -138,8 +138,8 @@ regla del README y la #22. Las métricas con umbral fijo 0,5 quedan en el run de
 del [README](../README.md#experimentos-cinco-candidatos-e-09). Los `run_id` son locales (`mlflow.db` no se
 versiona); los comandos y la semilla permiten reproducir cada run. La fila del `baseline` coincide con la de
 validación del informe del README, lo que confirma la consistencia de la configuración. Los cinco paquetes se
-registraron con `valido_produccion=False` hasta que #22 elija y congele el umbral. No se elige ganador aquí: la
-decisión es de #22.
+registraron con `valido_produccion=False`; solo el paquete final de `modelos/` se marca válido (#25). No se elige
+ganador aquí: la decisión es de #22.
 
 ### Ajuste de hiperparámetros (M-03)
 
@@ -156,7 +156,7 @@ optimista para ordenar configuraciones, igual que en la validación cruzada del 
 Cada estudio se registra en MLflow en el experimento `<MLFLOW_EXPERIMENT_NAME>_tuning` (`riesgo_ictus_tuning` con
 el `.env` de ejemplo): un run padre por estudio, runs anidados por trial con parámetros y métricas `*_oof`, y el
 paquete `modelo/paquete.zip` más `mejor_config.json` en el padre. El paquete se registra con
-`valido_produccion=False` hasta que #22 elija y congele el umbral. Comando:
+`valido_produccion=False`, como los candidatos. Comando:
 
 ```bash
 python -m src.tuning --config .env --trials 20 --n-splits 3 --estudio m03-optuna

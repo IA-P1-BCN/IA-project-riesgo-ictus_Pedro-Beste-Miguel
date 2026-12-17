@@ -46,6 +46,14 @@ informe.md     informe de rendimiento generado por src/evaluacion_final.py
 specs/         requisitos y criterios de evaluación
 ```
 
+## Tablero Kanban
+
+El seguimiento de tareas está en el [tablero Kanban del proyecto](https://github.com/orgs/IA-P1-BCN/projects/82)
+(GitHub Project 82 de la organización `IA-P1-BCN`, también accesible desde la pestaña **Projects** del repositorio).
+
+Las issues del repositorio y las dailies del equipo se organizan en las columnas **Backlog · En curso · Revisión · Hecho**;
+las dailies se añaden como borradores del tablero y pasan a **Hecho** al cerrarse.
+
 ## Uso
 
 ```powershell

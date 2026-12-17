@@ -72,7 +72,7 @@ def generar_informe(
 
     umbral = _umbral(resultados)
     bloques.append(
-        f"Umbral de decisión: **{_decimal(umbral, 4)}** (elegido en validación)."
+        f"Umbral de decisión: **{formatear_decimal(umbral, 4)}** (elegido en validación)."
     )
     bloques.append(_tabla_metricas(resultados))
     bloques.append("**Matriz de confusión**\n\n" + _tabla_confusion(resultados))
@@ -106,7 +106,8 @@ def _umbral(resultados: Mapping[str, Metricas]) -> float:
     return float(next(iter(resultados.values()))["umbral"])
 
 
-def _decimal(valor: float, digitos: int = 3) -> str:
+def formatear_decimal(valor: float, digitos: int = 3) -> str:
+    """Format a number with a decimal comma, as used in the reports and the app."""
     return f"{valor:.{digitos}f}".replace(".", ",")
 
 
@@ -122,10 +123,10 @@ def _tabla_metricas(resultados: Mapping[str, Metricas]) -> str:
     for nombre, metricas in resultados.items():
         positivos = int(metricas["tp"]) + int(metricas["fn"])
         lineas.append(
-            f"| {nombre} | {_decimal(metricas['recall'])} "
-            f"| {_decimal(metricas['precision'])} "
-            f"| {_decimal(metricas['f1'])} "
-            f"| {_decimal(metricas['auc_roc'])} "
+            f"| {nombre} | {formatear_decimal(metricas['recall'])} "
+            f"| {formatear_decimal(metricas['precision'])} "
+            f"| {formatear_decimal(metricas['f1'])} "
+            f"| {formatear_decimal(metricas['auc_roc'])} "
             f"| {positivos} |"
         )
     return "\n".join(lineas)
@@ -151,7 +152,7 @@ def _bloques_intervalos(
         lineas = [f"**Intervalos de confianza (bootstrap, {nivel}) en {particion}:**", ""]
         for clave, (bajo, alto) in metricas.items():
             nombre = METRIC_LABELS.get(clave, clave)
-            lineas.append(f"- {nombre}: [{_decimal(bajo)}; {_decimal(alto)}].")
+            lineas.append(f"- {nombre}: [{formatear_decimal(bajo)}; {formatear_decimal(alto)}].")
         bloques.append("\n".join(lineas))
     return bloques
 

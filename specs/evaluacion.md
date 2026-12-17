@@ -188,3 +188,7 @@ El informe incluye recall, precisión, F1, AUC-ROC, matriz de confusión, interv
 train/test y las variables más influyentes. Tras la evaluación, el paquete queda con `valido_produccion=True`.
 Resultado: recall 0,560, precisión 0,167, F1 0,257, AUC-ROC 0,843; TN 807, FP 140, FN 22, TP 28. El recall de test
 es 5,5 puntos inferior al de train (alarma RF-06), pero el IC bootstrap de la diferencia incluye el 0.
+
+Si la precisión de test queda por debajo de `precision_minima`, `informe.md` añade un aviso explícito que remite a
+ADR-001, sección 5. El paquete guarda `metricas_test` e `ic_test` (intervalos bootstrap) y la app muestra la precisión
+de test con su intervalo, sin presentarla como garantizada.

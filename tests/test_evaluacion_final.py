@@ -9,6 +9,7 @@ import pytest
 from src import datos
 from src.evaluacion import elegir_umbral, evaluar
 from src.evaluacion_final import (
+    aviso_precision_test,
     coeficientes_ordenados,
     generar_informe_final,
     main,
@@ -97,6 +98,54 @@ def test_seccion_variables_en_markdown():
     assert "| gender = Male | -0,250 |" in texto
 
 
+def test_aviso_precision_test_bajo_minimo_con_intervalo():
+    aviso = aviso_precision_test(
+        {"test": {"precision": 0.1667}},
+        {"test": {"precision": (0.111, 0.221)}},
+        0.2,
+    )
+
+    assert "**Aviso de precisión en test.**" in aviso
+    assert "0,167" in aviso
+    assert "IC 95 % bootstrap [0,111; 0,221]" in aviso
+    assert "mínimo del 20 %" in aviso
+    assert "ADR-001, sección 5" in aviso
+    assert "no se presenta como garantizada" in aviso
+
+
+def test_aviso_precision_test_sin_intervalo():
+    aviso = aviso_precision_test({"test": {"precision": 0.15}}, None, 0.2)
+
+    assert "0,150" in aviso
+    assert "IC" not in aviso
+
+
+def test_aviso_precision_test_cumple_minimo_o_no_hay_test():
+    assert aviso_precision_test({"test": {"precision": 0.2}}, None, 0.2) is None
+    assert aviso_precision_test({"test": {"precision": 0.3}}, None, 0.2) is None
+    assert aviso_precision_test({"train": {"precision": 0.1}}, None, 0.2) is None
+
+
+def test_informe_final_incluye_aviso_si_precision_test_baja(paquete):
+    _, modelo, preprocesador, train, test, umbral = paquete
+    resultados = {
+        "train": _metricas(modelo, preprocesador, train, umbral),
+        "test": _metricas(modelo, preprocesador, test, umbral),
+    }
+    precision_test = resultados["test"]["precision"]
+
+    texto = generar_informe_final(
+        resultados,
+        ic={"test": {"precision": (0.1, 0.2)}},
+        precision_minima=precision_test + 0.1,
+    )
+    sin_aviso = generar_informe_final(resultados, precision_minima=0.0)
+
+    assert "**Aviso de precisión en test.**" in texto
+    assert "ADR-001, sección 5" in texto
+    assert "Aviso de precisión" not in sin_aviso
+
+
 def test_informe_final_incluye_test_y_variables(paquete):
     _, modelo, preprocesador, train, test, umbral = paquete
     resultados = {
@@ -125,6 +174,27 @@ def test_marcar_valido_produccion(paquete):
     _, _, recargada = cargar_paquete(directorio)
     assert recargada["valido_produccion"] is True
     assert recargada["umbral"] == pytest.approx(umbral)
+
+
+def test_marcar_valido_produccion_guarda_ic_test(paquete):
+    directorio, modelo, preprocesador, _train, test, umbral = paquete
+    ic_test = {"recall": (0.42, 0.70), "precision": (0.11, 0.22)}
+
+    configuracion = marcar_valido_produccion(
+        directorio,
+        _metricas(modelo, preprocesador, test, umbral),
+        ic_test=ic_test,
+    )
+
+    assert configuracion["ic_test"] == {
+        "recall": [0.42, 0.70],
+        "precision": [0.11, 0.22],
+    }
+    _, _, recargada = cargar_paquete(directorio)
+    assert recargada["ic_test"]["precision"] == [
+        pytest.approx(0.11),
+        pytest.approx(0.22),
+    ]
 
 
 def test_marcar_valido_produccion_actualiza_la_decision(paquete):
@@ -156,6 +226,9 @@ def test_main_escribe_el_informe_y_marca_produccion(tmp_path, df, paquete, monke
     monkeypatch.setenv("MLFLOW_TRACKING_URI", "sqlite:///unused.db")
     monkeypatch.setenv("MLFLOW_EXPERIMENT_NAME", "ictus_test")
     monkeypatch.setenv("RANDOM_SEED", str(SEMILLA))
+    modelo, preprocesador, configuracion = cargar_paquete(directorio)
+    configuracion["precision_minima"] = 0.99
+    guardar_paquete(directorio, modelo, preprocesador, configuracion)
     salida = tmp_path / "informe.md"
 
     codigo = main(["--config", str(env), "--salida", str(salida), "--marcar-produccion"])
@@ -164,5 +237,9 @@ def test_main_escribe_el_informe_y_marca_produccion(tmp_path, df, paquete, monke
     texto = salida.read_text(encoding="utf-8")
     assert "| test |" in texto
     assert "Variables más influyentes" in texto
+    assert "**Aviso de precisión en test.**" in texto
+    assert "ADR-001, sección 5" in texto
     _, _, configuracion = cargar_paquete(directorio)
     assert configuracion["valido_produccion"] is True
+    assert len(configuracion["ic_test"]["precision"]) == 2
+    assert len(configuracion["ic_test"]["recall"]) == 2

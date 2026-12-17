@@ -116,6 +116,53 @@ def test_app_avisa_segun_validez_del_paquete(tmp_path, monkeypatch, extra, debe_
     assert hay_aviso is debe_avisar
     if "motivo_no_valido" in extra:
         assert any("Motivo de prueba" in aviso for aviso in avisos)
+    assert not any("Precisión en test" in info.value for info in app.info)
+
+
+def test_app_muestra_precision_e_intervalo_de_test(tmp_path, monkeypatch):
+    monkeypatch.setenv("MODEL_DIR", str(tmp_path))
+    _guardar_paquete_de_prueba(
+        tmp_path,
+        {
+            "valido_produccion": True,
+            "metricas_test": {"precision": 0.16666666666666666, "recall": 0.56},
+            "ic_test": {"precision": [0.111, 0.221], "recall": [0.42, 0.698]},
+            "precision_minima": 0.2,
+        },
+    )
+
+    app = AppTest.from_file(str(APP), default_timeout=60)
+    app.run()
+
+    assert not app.exception
+    infos = [info.value for info in app.info]
+    assert any("Precisión en test: 0,167" in info for info in infos)
+    assert any("IC 95 % bootstrap [0,111; 0,221]" in info for info in infos)
+    assert any("por debajo del mínimo del 20 %" in info for info in infos)
+    assert any("ADR-001, sección 5" in info for info in infos)
+    assert any("no se garantiza" in info for info in infos)
+
+
+def test_app_muestra_precision_test_sin_intervalo_si_falta(tmp_path, monkeypatch):
+    monkeypatch.setenv("MODEL_DIR", str(tmp_path))
+    _guardar_paquete_de_prueba(
+        tmp_path,
+        {
+            "valido_produccion": True,
+            "metricas_test": {"precision": 0.25},
+            "precision_minima": 0.2,
+        },
+    )
+
+    app = AppTest.from_file(str(APP), default_timeout=60)
+    app.run()
+
+    assert not app.exception
+    infos = [info.value for info in app.info]
+    assert any("Precisión en test: 0,250" in info for info in infos)
+    assert not any("por debajo" in info for info in infos)
+    assert not any("IC 95 %" in info for info in infos)
+    assert any("No se garantiza" in info for info in infos)
 
 
 def test_app_avisa_si_no_hay_paquete(tmp_path, monkeypatch):

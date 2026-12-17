@@ -8,6 +8,7 @@ from __future__ import annotations
 import inspect
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from src import config, datos, evaluacion, modelos, paquete, preprocesado
@@ -93,14 +94,43 @@ def test_config_lee_variables(monkeypatch, tmp_path):
     assert cfg.data_path.name == "stroke_dataset.csv"
 
 
-@pytest.mark.parametrize(
-    "llamada",
-    [
-        lambda: preprocesado.preprocesar(generar_df_sintetico()),
-        lambda: datos.dividir(generar_df_sintetico(), semilla=42),
-        lambda: evaluacion.evaluar(np.array([0, 1]), np.array([0.1, 0.9])),
-    ],
-)
-def test_stubs_pendientes_lanzan_not_implemented(llamada):
-    with pytest.raises(NotImplementedError):
-        llamada()
+def test_preprocesado_reutiliza_estadisticas_y_esquema_de_train():
+    train = generar_df_sintetico(n=3)
+    train["bmi"] = [20.0, 40.0, np.nan]
+    train["gender"] = "Female"
+    X, fitted = preprocesado.preprocesar(train)
+    assert X.shape[0] == len(train)
+    assert np.isfinite(X).all()
+    assert X[2, preprocesado.COLUMNAS_NUMERICAS.index("bmi")] == pytest.approx(0.0)
+
+    patient = train.iloc[[2]].drop(columns=["stroke"]).assign(gender="Other", id=99)
+    other_patient = patient.assign(bmi=120.0)
+    alone, reused = preprocesado.preprocesar(patient, fitted)
+    batch = fitted.transformar(pd.concat([patient, other_patient]))
+    assert reused is fitted
+    assert alone.shape == (1, X.shape[1])
+    assert np.isfinite(batch).all()
+    np.testing.assert_allclose(alone[0], batch[0])
+    assert alone[0, preprocesado.COLUMNAS_NUMERICAS.index("bmi")] == pytest.approx(0.0)
+
+
+def test_preprocesado_requiere_ajuste():
+    with pytest.raises(RuntimeError):
+        preprocesado.Preprocesador().transformar(generar_df_sintetico())
+
+
+def test_dividir_estratifica_y_reserva_filas_reproducibles():
+    df = generar_df_sintetico(n=500, prop_positivos=0.1)
+    splits = datos.dividir(df, semilla=42, prop_val=0.15, prop_test=0.25)
+    repeated = datos.dividir(df, semilla=42, prop_val=0.15, prop_test=0.25)
+    assert [len(split) for split in splits] == [300, 75, 125]
+    assert sorted(index for split in splits for index in split.index) == list(df.index)
+    for split, same in zip(splits, repeated):
+        assert split.equals(same)
+        assert split["stroke"].mean() == pytest.approx(df["stroke"].mean(), abs=0.02)
+
+
+@pytest.mark.parametrize(("prop_val", "prop_test"), [(0, 0.2), (0.5, 0.5), (0.2, float("nan"))])
+def test_dividir_rechaza_proporciones_invalidas(prop_val, prop_test):
+    with pytest.raises(ValueError):
+        datos.dividir(generar_df_sintetico(), 42, prop_val, prop_test)

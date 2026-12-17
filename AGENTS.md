@@ -20,10 +20,13 @@ más un informe de rendimiento que justifique si el modelo se puede dar por buen
 2. **Diferencia train/test > 5 puntos** en métricas clave = señal de alarma: explicarla en el informe, no
    maquillarla.
 3. **Desbalance** tratado de forma explícita (`class_weight`, sobremuestreo dentro del pipeline de train
-   solamente, o ajuste del umbral) y justificado. Nunca sobremuestrear antes del split. *Estrategia pendiente de decidir por el equipo.*
+   solamente, o ajuste del umbral) y justificado. Nunca sobremuestrear antes del split. Decidido en
+   `specs/adr-001-tratamiento-desbalance.md`: `class_weight='balanced'` más ajuste del umbral con precisión
+   mínima del 20 %, sin sobremuestreo ni submuestreo.
 4. **Regularización**: Dropout, EarlyStopping, L2 cuando proceda; curvas de pérdida guardadas.
 5. **MLflow**: mínimo 5 experimentos. Mismas métricas en todos. Cada run guarda parámetros, métricas y el
-   paquete del modelo (modelo + preprocesado + configuración). La regla de elección del modelo final va en el README.
+   paquete del modelo (modelo + preprocesado + configuración). En los estudios de ajuste, el run padre guarda el
+   paquete y los trials anidados sus parámetros y métricas. La regla de elección del modelo final va en el README.
 6. **Preprocesado en un único sitio**: `src/preprocesado.py`. Una función recibe un DataFrame y devuelve X listo.
    Train y la app usan esa misma función.
 7. **Reproducibilidad**: semillas fijas, dependencias en `requirements.txt`, sin rutas absolutas.
@@ -45,7 +48,8 @@ requirements.txt, .env.example, .gitignore, README.md, Dockerfile (nivel avanzad
 
 - Python **3.12** (instalado: 3.12.10 en Windows; el encargo menciona 3.12.0, compatible).
 - Datos: pandas, numpy. Baseline: scikit-learn. Red neuronal: Keras (TensorFlow).
-- Experimentos: MLflow. Aplicación: Streamlit. Persistencia de entradas y predicciones: SQLite.
+- Experimentos: MLflow. Ajuste de hiperparámetros: Optuna. Aplicación: Streamlit. Persistencia de entradas y
+  predicciones: SQLite.
 - Calidad: pytest. Despliegue: Docker (nivel avanzado); Render pendiente de decidir.
 
 ## Convenciones
@@ -99,7 +103,10 @@ de `INSTRUCCIONES.md` (1 a 5).
 py -3.12 -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-python src/train.py                  # entrenar, registrar en MLflow y guardar el modelo final
+python -m src.train --modelo baseline --config .env                  # entrenar y registrar un candidato en MLflow
+python -m src.tuning --config .env --trials 20 --n-splits 3          # ajustar la red densa y registrarlo en MLflow
+python -m src.seleccion --config .env                                # elegir el modelo entre los 6 candidatos de la semilla y congelar su umbral
+python -m src.evaluacion_final --config .env --marcar-produccion     # evaluación única en test, informe.md y paquete válido para producción
 streamlit run app/streamlit_app.py   # servir la app en local
 pytest                               # tests
 ```
